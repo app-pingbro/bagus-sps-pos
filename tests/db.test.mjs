@@ -175,4 +175,28 @@ await t('fungsi internal tidak bisa dipanggil peran pengguna', async () => {
   await db.exec('reset role');
 });
 await t('log audit tidak bisa diubah', async () => { await assert.rejects(db.exec('delete from app.audit_logs'), /tidak dapat/); });
+await t('DP + pelunasan tidak dihitung ganda di kas, piutang, dan laporan', async () => {
+  const k0 = await bal(cash), b0 = await bal(bank);
+  await as('owner');
+  const today = (await db.query('select app.day(now())::text d')).rows[0].d;
+  const rep = async () => { await as('owner'); return (await read('report', { kind: 'penjualan', from: today, to: today })); };
+  const before = await rep();
+  await as('cashier');
+  const s = sale('PLS-MGT-1K', 1, 112000, 40000, { customer_id: cust });
+  s.payments[0] = { method: 'transfer', account_id: bank, amount: 40000 };
+  await write('sale', s);
+  await as('owner'); await write('settle', { kind: 'piutang', ref_id: s.id, amount: 72000, account_id: cash, method: 'tunai' });
+  await assert.rejects(write('settle', { kind: 'piutang', ref_id: s.id, amount: 1, account_id: cash, method: 'tunai' }), /melebihi/);
+  const d = await read('sale', { id: s.id });
+  assert.deepEqual(d.payments.map((p) => [p.method, p.amount]), [['transfer', 40000], ['tunai', 72000]]);
+  assert.equal(d.due, 0);
+  assert.equal(await bal(bank), b0 + 40000);
+  assert.equal(await bal(cash), k0 + 72000);
+  const after = await rep();
+  const sum = (r, k) => Number((r.summary ?? r.totals)[k]);
+  assert.equal(sum(after, 'Omzet') - sum(before, 'Omzet'), 112000);
+  assert.equal(sum(after, 'Dibayar') - sum(before, 'Dibayar'), 112000);
+  assert.equal(sum(after, 'Piutang') - sum(before, 'Piutang'), 0);
+});
+
 console.log(pass, 'uji lulus');

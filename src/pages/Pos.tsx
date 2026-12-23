@@ -7,7 +7,7 @@ import { lineTotal, priceOf, stockShort, totals, unitOf } from '../lib/cart';
 import { amountOf, qty, rp } from '../lib/format';
 import { useStatus } from '../lib/store';
 import type { CartLine, Product, Receipt } from '../lib/types';
-import { EMPTY, type Cart } from '../features/pos/cartState';
+import { EMPTY, type Cart, type PickedCustomer } from '../features/pos/cartState';
 import { Thumb } from '../features/pos/Thumb';
 import { CustomerModal } from '../features/pos/CustomerModal';
 import { Scanner } from '../features/pos/Scanner';
@@ -21,7 +21,7 @@ export default function Pos() {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const [sheet, setSheet] = useState(false);
-  const [modal, setModal] = useState<'pay' | 'customer' | 'scan' | null>(null);
+  const [modal, setModal] = useState<'pay' | 'customer' | 'checkout-customer' | 'scan' | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const search = useRef<HTMLInputElement>(null);
 
@@ -30,7 +30,7 @@ export default function Pos() {
     const n = q.trim().toLowerCase();
     return pos.products.filter((p) => p.active && (!cat || p.category_id === cat) && (!n || `${p.name} ${p.sku} ${p.barcode ?? ''} ${catName(p.category_id)}`.toLowerCase().includes(n)));
   }, [pos, q, cat]);
-  const customer = pos.customers.find((c) => c.id === cart.customer) ?? null;
+  const customer = pos.customers.find((c) => c.id === cart.customer) ?? (cart.picked && cart.picked.id === cart.customer ? cart.picked : null);
   const t = totals(cart.lines, cart.discount);
   const short = stockShort(cart.lines, pos.products);
   const inCart = (pid: string) => cart.lines.filter((l) => l.product_id === pid).reduce((s, l) => s + l.qty, 0);
@@ -52,6 +52,15 @@ export default function Pos() {
     const p = pos.products.find((x) => x.active && (x.barcode === code || x.sku.toLowerCase() === code.toLowerCase()));
     if (p) { add(p); setQ(''); toast(`${p.name} ditambahkan`); } else setQ(code);
     return !!p;
+  };
+
+  const pickCustomer = (c: PickedCustomer, type: Cart['type'] | undefined, thenPay: boolean) => {
+    setCart((old) => {
+      const next = type ?? old.type;
+      return { ...old, customer: c.id, picked: c, type: next, lines: reprice(old.lines, next) };
+    });
+    if (type && type !== cart.type) toast(`Harga disesuaikan ke ${type} sesuai data pelanggan`, 'warn');
+    setModal(thenPay ? 'pay' : null);
   };
 
   if (receipt) return <ReceiptView receipt={receipt} settings={pos.settings} onNew={() => { setReceipt(null); setTimeout(() => search.current?.focus(), 0); }} />;
@@ -93,7 +102,7 @@ export default function Pos() {
           <div className="seg">{(['eceran', 'grosir'] as const).map((v) => <button type="button" key={v} className={cart.type === v ? 'on' : ''} onClick={() => setType(v)}>{v === 'eceran' ? 'Eceran' : 'Grosir'}</button>)}</div>
           <button type="button" className="btn icon sheet-close" aria-label="Tutup keranjang" onClick={() => setSheet(false)}><X size={18} /></button>
         </header>
-        <div className="cart-customer"><User size={16} /><b>{customer?.name ?? 'Pelanggan Umum'}</b><button type="button" className="btn link-btn" onClick={() => setModal('customer')}>Pilih / Tambah</button></div>
+        <div className="cart-customer"><User size={16} /><b>{customer?.name ?? 'Belum dipilih'}</b><button type="button" className="btn link-btn" onClick={() => setModal('customer')}>Pilih / Tambah</button></div>
         <div className="cart-lines">
           {short.map((s) => <div key={s.p.id} className="alert amber"><AlertTriangle size={16} /><span>{s.p.name} melebihi stok. Transaksi tetap bisa dilanjutkan; stok menjadi {qty(s.after)} {s.p.base_unit}.</span></div>)}
           {!cart.lines.length && <div className="empty">Ketuk produk untuk menambah.</div>}
@@ -130,16 +139,16 @@ export default function Pos() {
         <footer>
           <div className="sum"><span className="muted">Subtotal</span><b className="mono">{rp(t.subtotal)}</b></div>
           <div className="sum total"><span>Total Tagihan</span><b className="mono">{rp(t.total)}</b></div>
-          <button type="button" className="btn primary block lg" disabled={!cart.lines.length || cart.lines.some((l) => !l.qty)} onClick={() => setModal('pay')}><CreditCard size={18} /> Bayar {rp(t.total)}</button>
+          <button type="button" className="btn primary block lg" disabled={!cart.lines.length || cart.lines.some((l) => !l.qty)} onClick={() => setModal(customer ? 'pay' : 'checkout-customer')}><CreditCard size={18} /> Bayar {rp(t.total)}</button>
         </footer>
       </aside>
 
       {cart.lines.length > 0 && !sheet && <div className="cartbar"><div><small>{qty(count)} item di keranjang</small><b className="mono">{rp(t.total)}</b></div>
         <button type="button" className="btn primary" onClick={() => setSheet(true)}>Lihat Keranjang <ChevronUp size={16} /></button></div>}
 
-      {modal === 'customer' && <CustomerModal onClose={() => setModal(null)} onPick={(id, type) => { setCart((c) => ({ ...c, customer: id, type, lines: reprice(c.lines, type) })); setModal(null); }} />}
+      {(modal === 'customer' || modal === 'checkout-customer') && <CustomerModal checkout={modal === 'checkout-customer'} onClose={() => setModal(null)} onPick={(c, type) => pickCustomer(c, type, modal === 'checkout-customer')} />}
       {modal === 'scan' && <Scanner onClose={() => setModal(null)} onCode={(c) => { scanned(c); setModal(null); }} />}
-      {modal === 'pay' && <PayModal cart={cart} online={online} onClose={() => setModal(null)} onDone={(r) => { setModal(null); setSheet(false); setCart(() => EMPTY); setReceipt(r); }} />}
+      {modal === 'pay' && <PayModal cart={cart} customer={customer} online={online} onClose={() => setModal(null)} onDone={(r) => { setModal(null); setSheet(false); setCart(() => EMPTY); setReceipt(r); }} />}
     </div>
   );
 }
