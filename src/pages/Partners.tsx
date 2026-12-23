@@ -1,0 +1,50 @@
+import { useState } from 'react';
+import { Plus } from 'lucide-react';
+import { usePos } from '../App';
+import { useData, useStatus, write } from '../lib/store';
+import { Action, Badge, Field, LoadError, Modal, Table, Tabs, toast } from '../components/ui';
+import { fDateTime, rp } from '../lib/format';
+import { Detail } from './Sales';
+
+export default function Partners() {
+  const { pos } = usePos();
+  const mgr = pos.me.role !== 'cashier';
+  const { online } = useStatus();
+  const [tab, setTab] = useState<'Pelanggan' | 'Supplier'>('Pelanggan');
+  const [q, setQ] = useState('');
+  const [edit, setEdit] = useState<any>(null);
+  const { data, loading, error, reload } = useData('partners');
+  const type = tab === 'Supplier' ? 'supplier' : 'customer';
+  const list: any[] = ((tab === 'Supplier' ? data?.suppliers : data?.customers) ?? []).filter((x: any) => `${x.name} ${x.phone}`.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <div className="stack">
+      {mgr && <Tabs items={['Pelanggan', 'Supplier'] as const} value={tab} onChange={setTab} />}
+      <div className="toolbar"><input className="input grow" placeholder="Cari nama atau WhatsApp…" aria-label="Cari" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="button" className="btn primary" disabled={!online} onClick={() => setEdit({ name: '', phone: '', address: '', email: '', price_type: 'eceran' })}><Plus size={18} /> Tambah {tab}</button></div>
+      {!data && !loading ? <LoadError error={error} onRetry={reload} /> :
+        <div className="card"><Table loading={!data} head={['Nama', 'WhatsApp', ...(tab === 'Pelanggan' ? ['Tipe harga'] : ['Alamat']), tab === 'Pelanggan' ? 'Total pembelian' : 'Total belanja', tab === 'Pelanggan' ? 'Piutang' : 'Hutang']}
+          rows={list.map((x) => ({ key: x.id, onClick: () => setEdit(x), cells: [<b>{x.name}</b>, x.phone || '—', tab === 'Pelanggan' ? <Badge value={x.price_type} tone={x.price_type === 'grosir' ? 'cyan' : 'gray'} /> : x.address || '—', <span className="mono">{rp(x.total)}</span>, <b className="mono">{rp(x.due)}</b>] }))} /></div>}
+      {edit && <PartnerModal type={type} value={edit} onClose={() => setEdit(null)} />}
+    </div>
+  );
+}
+
+function PartnerModal({ type, value, onClose }: { type: string; value: any; onClose: () => void }) {
+  const { pos } = usePos();
+  const [p, set] = useState(value);
+  const [open, setOpen] = useState<string | null>(null);
+  const history = useData(value.id ? 'partner_history' : null, { id: value.id, type });
+  const readOnly = !!value.id && pos.me.role === 'cashier';
+  const input = (k: string, label: string, mode?: 'tel' | 'email') => <Field label={label}><input className="input" inputMode={mode} disabled={readOnly} value={p[k] ?? ''} onChange={(e) => set({ ...p, [k]: e.target.value })} /></Field>;
+  return (
+    <Modal wide title={value.id ? value.name : `Tambah ${type === 'supplier' ? 'Supplier' : 'Pelanggan'}`} onClose={onClose}
+      footer={readOnly ? undefined : <><button type="button" className="btn" onClick={onClose}>Batal</button><Action disabled={!p.name.trim()} run={async () => { await write('partner', { ...p, type }); toast('Tersimpan'); onClose(); }}>Simpan</Action></>}>
+      <div className="two">{input('name', 'Nama')}{input('phone', 'WhatsApp', 'tel')}{input('address', 'Alamat')}{input('email', 'Email (opsional)', 'email')}
+        {type === 'customer' && <Field label="Tipe harga"><select className="input" disabled={readOnly || pos.me.role === 'cashier'} value={p.price_type} onChange={(e) => set({ ...p, price_type: e.target.value })}><option value="eceran">Eceran</option><option value="grosir">Grosir</option></select></Field>}</div>
+      {value.id && <><h3>Riwayat transaksi</h3><Table loading={!history.data} head={['Nomor', 'Waktu', 'Total', 'Dibayar', 'Sisa']}
+        rows={(history.data ?? []).map((s: any) => ({ key: s.id, onClick: type === 'customer' ? () => setOpen(s.id) : undefined, cells: [<span className="mono small">{s.number}</span>, fDateTime(s.created_at), <span className="mono">{rp(s.total)}</span>, <span className="mono">{rp(s.paid)}</span>, <b className="mono">{rp(s.due)}</b>] }))} />
+        <p className="muted small">{type === 'customer' ? 'Buka transaksi untuk menerima pelunasan.' : 'Pelunasan hutang ada di Manajemen Stok → Pembelian.'}</p></>}
+      {open && <Detail id={open} onClose={() => { setOpen(null); history.reload(); }} />}
+    </Modal>
+  );
+}

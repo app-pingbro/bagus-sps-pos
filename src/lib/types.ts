@@ -1,0 +1,14 @@
+export type Role = 'owner' | 'admin' | 'cashier';
+export type Me = { id: string; name: string; email: string; role: Role; can_view_profit: boolean; dark: boolean };
+export type Settings = { store_name: string; tagline: string; address: string; phone: string; footer: string; discount_limit_pct: number; cashier_expense_limit: number; min_dp_pct: number; paper_mm: 58 | 80 };
+export type Unit = { id: string; name: string; factor: number; price_retail: number; price_wholesale: number };
+export type Product = { id: string; sku: string; barcode: string | null; name: string; category_id: string | null; description: string; base_unit: string; min_stock: number; image_path: string | null; active: boolean; stock: number; units: Unit[] };
+export type Customer = { id: string; name: string; phone: string; price_type: 'eceran' | 'grosir' };
+export type Account = { id: string; name: string; type: 'cash' | 'bank' | 'qris'; balance?: number };
+export type Named = { id: string; name: string };
+export type Notice = { kind: string; title: string; body: string; link: string };
+export type Pos = { me: Me; settings: Settings; categories: Named[]; products: Product[]; customers: Customer[]; accounts: Account[]; expense_categories: Named[]; notifications: Notice[]; approvals_pending: number };
+export type CartLine = { product_id: string; unit_id: string; qty: number; price: number; manual?: boolean };
+export type Payment = { method: 'tunai' | 'transfer' | 'qris'; account_id: string; amount: number; proof_path?: string; proof_file?: string };
+export type SaleInput = { id: string; number: string; device_code: string; created_at: string; customer_id: string | null; price_type: 'eceran' | 'grosir'; items: { unit_id: string; qty: number; price: number }[]; discount: number; note: string; payments: Payment[]; tendered: number; method: string; approval_id?: string };
+export type Receipt = { number: string; created_at: string; cashier: string; customer: string; phone?: string; items: { name: string; unit_name: string; qty: number; price: number; line_total: number }[]; subtotal: number; discount: number; total: number; paid: number; tendered: number; change: number; due: number; method: string };

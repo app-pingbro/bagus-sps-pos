@@ -1,0 +1,178 @@
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { randomUUID as uuid } from 'node:crypto';
+
+const db = new PGlite();
+const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'demo_seed.sql']) await db.exec(sql(f));
+
+const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
+const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
+const read = async (a, p = {}) => (await db.query('select public.api_read($1,$2::jsonb) r', [a, JSON.stringify(p)])).rows[0].r;
+const write = async (a, p, id = uuid()) => (await db.query('select public.api_write($1,$2::jsonb,$3) r', [a, JSON.stringify(p), id])).rows[0].r;
+let pass = 0;
+const t = async (name, fn) => { try { await fn(); pass++; console.log('  ok', name); } catch (e) { console.log('GAGAL', name, '\n ', e.message); process.exitCode = 1; } };
+
+await as('owner');
+let pos = await read('pos');
+const prod = (sku) => pos.products.find((p) => p.sku === sku);
+const cash = pos.accounts.find((a) => a.type === 'cash').id;
+const bank = pos.accounts.find((a) => a.type === 'bank').id;
+const cust = pos.customers[0].id;
+const bal = async (id) => { await as('owner'); return (await read('finance')).accounts.find((a) => a.id === id).balance; };
+const stock = async (sku) => { pos = await read('pos'); return Number(prod(sku).stock); };
+const sale = (sku, qty, price, paid, extra = {}) => ({ id: uuid(), number: 'BSPS-K1-' + Math.random().toString().slice(2, 8), device_code: 'K1', created_at: new Date().toISOString(),
+  items: [{ unit_id: prod(sku).units[0].id, qty, price }], discount: 0, payments: paid ? [{ method: 'tunai', account_id: cash, amount: paid }] : [], ...extra });
+
+await as('cashier');
+await t('Kasir tidak menerima harga modal', async () => {
+  const s = JSON.stringify(await read('pos'));
+  assert.ok(!/cost|avg_cost/.test(s));
+  await assert.rejects(read('stock'), /AKSES/);
+  await assert.rejects(read('finance'), /AKSES/);
+  await assert.rejects(read('report', { kind: 'penjualan' }), /AKSES/);
+});
+
+let first;
+await t('penjualan tunai: stok, kas, konversi satuan', async () => {
+  const k0 = await bal(cash); await as('cashier');
+  first = sale('WB-WMX-1K', 2, 105000, 210000);
+  await write('sale', first);
+  await as('cashier'); assert.equal(await stock('WB-WMX-1K'), 18000);
+  assert.equal(await bal(cash), k0 + 210000);
+});
+
+await t('kirim ulang tidak menggandakan (req_id sama & id sama)', async () => {
+  await as('cashier'); const req = uuid(), s = sale('WB-BLK-1K', 1, 105000, 105000);
+  await write('sale', s, req); await write('sale', s, req); await write('sale', s);
+  assert.equal(await stock('WB-BLK-1K'), 13000);
+});
+
+await t('DP >= 30% tanpa persetujuan, 29,9% ditolak', async () => {
+  await as('cashier');
+  await write('sale', sale('PLS-MGT-1K', 1, 112000, 33600, { customer_id: cust }));
+  await assert.rejects(write('sale', sale('PLS-MGT-1K', 1, 112000, 33488, { customer_id: cust })), /BUTUH_PERSETUJUAN/);
+  await assert.rejects(write('sale', sale('PLS-MGT-1K', 1, 112000, 0, { customer_id: cust })), /BUTUH_PERSETUJUAN/);
+});
+
+await t('DP tanpa pelanggan ditolak', async () => {
+  await as('cashier'); await assert.rejects(write('sale', sale('PLS-MGT-1K', 1, 112000, 50000)), /pelanggan/);
+});
+
+await t('harga manual & diskon butuh persetujuan', async () => {
+  await as('cashier');
+  await assert.rejects(write('sale', sale('WB-BLK-1K', 1, 1000, 1000)), /Harga manual/);
+  await assert.rejects(write('sale', sale('WB-BLK-1K', 1, 105000, 100000, { discount: 5000 })), /Diskon/);
+});
+
+await t('persetujuan berlaku sekali, hanya untuk isi yang sama', async () => {
+  await as('cashier');
+  const s = sale('PLS-MGT-1K', 1, 112000, 10000, { customer_id: cust });
+  const { approval_id } = await write('sale_approval', { sale: s });
+  await assert.rejects(write('sale', { ...s, approval_id }), /BUTUH/);
+  await as('admin'); await assert.rejects(write('decide', { id: approval_id, approve: true }), /AKSES/);
+  await as('owner'); await write('decide', { id: approval_id, approve: true });
+  await as('cashier');
+  await assert.rejects(write('sale', { ...s, approval_id, items: [{ ...s.items[0], qty: 2 }] }), /BUTUH/);
+  await write('sale', { ...s, approval_id });
+  await assert.rejects(write('sale', { ...s, id: uuid(), number: 'X', approval_id }), /BUTUH/);
+});
+
+await t('stok boleh minus dengan peringatan', async () => {
+  await as('cashier');
+  const r = await write('sale', sale('SCR-ALU-61', 1, 121000, 121000));
+  assert.match(r.warnings[0], /-1/);
+  assert.equal(await stock('SCR-ALU-61'), -1);
+});
+
+await t('pembatalan oleh Kasir diajukan, setelah disetujui membalik stok & kas', async () => {
+  const k0 = await bal(cash); const s0 = await stock('WB-WMX-1K');
+  await as('cashier'); const r = await write('void', { sale_id: first.id, reason: 'salah' });
+  assert.ok(r.pending); assert.equal(await bal(cash), k0);
+  await as('owner'); await write('decide', { id: r.approval_id, approve: true });
+  assert.equal(await bal(cash), k0 - 210000);
+  assert.equal(await stock('WB-WMX-1K'), s0 + 2000);
+  assert.equal((await read('sale', { id: first.id })).status, 'Dibatalkan');
+});
+
+await t('retur sebagian: barang rusak tidak kembali ke stok', async () => {
+  await as('owner');
+  const s = sale('WB-BLK-1K', 3, 105000, 315000); await write('sale', s);
+  const item = (await read('sale', { id: s.id })).items[0].id;
+  const s0 = await stock('WB-BLK-1K'), k0 = await bal(cash);
+  const r = await write('return', { sale_id: s.id, mode: 'uang', account_id: cash, lines: [{ item_id: item, qty: 1, restock: false }] });
+  assert.equal(r.refunded, 105000); assert.equal(await bal(cash), k0 - 105000); assert.equal(await stock('WB-BLK-1K'), s0);
+  await assert.rejects(write('return', { sale_id: s.id, mode: 'uang', account_id: cash, lines: [{ item_id: item, qty: 5 }] }), /tidak valid/);
+});
+
+await t('pelunasan piutang memperbarui status dan saldo', async () => {
+  await as('owner');
+  const s = sale('PLS-MGT-1K', 1, 112000, 50000, { customer_id: cust }); await write('sale', s);
+  await assert.rejects(write('settle', { kind: 'piutang', ref_id: s.id, account_id: bank, amount: 70000, method: 'transfer' }), /melebihi/);
+  await write('settle', { kind: 'piutang', ref_id: s.id, account_id: bank, amount: 62000, method: 'transfer' });
+  assert.equal((await read('sale', { id: s.id })).status, 'Lunas');
+});
+
+await t('moving average & pembelian hutang', async () => {
+  await as('owner');
+  const p = prod('RKL-MRH-30'); const sup = (await read('stock')).suppliers[0].id;
+  const s0 = await stock('RKL-MRH-30');
+  await write('purchase', { supplier_id: sup, lines: [{ unit_id: p.units[0].id, qty: 2, price: 65000 }], paid: 30000, account_id: cash });
+  const st = await read('stock');
+  assert.equal(Number(st.costs[p.id]), 60000); // (2×55000 + 2×65000) / 4
+  assert.equal(st.purchases[0].due, 100000);
+  assert.equal(await stock('RKL-MRH-30'), s0 + 2);
+});
+
+await t('transfer antar akun bukan pendapatan/biaya', async () => {
+  await as('owner');
+  const before = (await read('report', { kind: 'keuangan' })).summary;
+  await write('cash', { kind: 'transfer', account_id: cash, to_account_id: bank, amount: 500000, note: 'setor' });
+  const after = (await read('report', { kind: 'keuangan' })).summary;
+  assert.equal(after['Laba Bersih'], before['Laba Bersih']);
+  assert.equal(after['Pemasukan Lain'], before['Pemasukan Lain']);
+});
+
+await t('pengeluaran Kasir di atas batas menunggu persetujuan; offline review tersimpan', async () => {
+  await as('cashier');
+  const r = await write('cash', { kind: 'expense', account_id: cash, amount: 20000, note: 'bensin' });
+  assert.ok(r.pending);
+  await write('review', { sale: sale('WB-BLK-1K', 1, 500, 500), reason: 'ditolak' });
+  await as('owner'); const a = await read('approvals');
+  assert.equal(a.reviews.length, 1);
+  await write('resolve_review', { id: a.reviews[0].id, accept: true });
+});
+
+await t('audit kas menghitung selisih', async () => {
+  await as('admin');
+  const sys = (await read('finance')).accounts.find((a) => a.id === cash).balance;
+  await write('audit', { from: '2020-01-01', lines: [{ account_id: cash, actual: sys - 75000 }] });
+  const a = (await read('finance')).audits[0];
+  assert.equal(Number(a.difference), -75000); assert.equal(a.status, 'Perlu Pemeriksaan');
+});
+
+await t('Admin tanpa keuntungan; akun nonaktif diblokir', async () => {
+  await as('admin'); assert.equal((await read('dashboard')).gross, undefined);
+  await assert.rejects(read('report', { kind: 'keuangan' }), /AKSES/);
+  await as('owner'); assert.ok('gross' in (await read('dashboard'))); await read('logs'); await read('users'); await read('partners'); await read('sales');
+  await write('user', { id: U.cashier, role: 'cashier', active: false, full_name: 'Kasir Demo' });
+  await as('cashier'); await assert.rejects(read('pos'), /NONAKTIF/);
+  await write('review', { sale: sale('WB-BLK-1K', 1, 105000, 105000), reason: 'akun nonaktif' });
+});
+
+await t('nominal negatif ditolak; Kasir tidak bisa mengubah pelanggan', async () => {
+  await as('owner');
+  const s = sale('WB-BLK-1K', 1, 105000, 0, { customer_id: cust, payments: [{ method: 'tunai', account_id: cash, amount: 200000 }, { method: 'tunai', account_id: cash, amount: -95000 }] });
+  await assert.rejects(write('sale', s), /tidak valid/);
+  await write('user', { id: U.cashier, role: 'cashier', active: true, full_name: 'Kasir Demo' });
+  await as('cashier'); await assert.rejects(write('partner', { id: cust, name: 'Sablon Maju Jaya', phone: '000' }), /AKSES/);
+});
+await t('fungsi internal tidak bisa dipanggil peran pengguna', async () => {
+  await db.exec('create role authenticated; grant execute on function public.api_read(text,jsonb) to authenticated; set role authenticated');
+  await assert.rejects(db.query('select * from app.product_costs'), /permission denied/);
+  await assert.rejects(db.query("select app.w_cash('{}')"), /permission denied/);
+  await db.exec('reset role');
+});
+await t('log audit tidak bisa diubah', async () => { await assert.rejects(db.exec('delete from app.audit_logs'), /tidak dapat/); });
+console.log(pass, 'uji lulus');

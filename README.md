@@ -1,0 +1,51 @@
+# BAGUS SPS — POS & Business Management System
+
+React + TypeScript (PWA, offline-first) · Supabase · Vercel
+
+## Coba tanpa server (mode demo)
+    npm install
+    npm run dev
+Tanpa berkas `.env`, aplikasi berjalan dengan data contoh yang tersimpan di browser (masuk sebagai Owner, Admin, atau Kasir).
+Mode demo memakai SQL yang sama dengan produksi. Jangan dipakai untuk transaksi asli.
+
+## Memasang untuk toko
+
+### 1. Supabase
+1. Buat proyek baru (region Singapore). Untuk operasional, PRD menyarankan paket Pro.
+2. Authentication → Sign In / Providers: **matikan** "Allow new users to sign up".
+3. SQL Editor: jalankan berurutan `supabase/migrations/0001` sampai `0005`. Berkas `demo_*.sql` **jangan** dijalankan.
+4. Authentication → Users → Add user (centang Auto Confirm) untuk email Owner.
+5. Ganti email di `supabase/bootstrap_owner.sql`, lalu jalankan di SQL Editor.
+6. Edge Functions: deploy `manage-users` (`npx supabase functions deploy manage-users --project-ref <ref>`).
+
+### 2. Vercel
+1. Unggah folder ini ke repository Git, lalu Import di Vercel (atau `npx vercel --prod`).
+2. Isi Environment Variables: `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY`, lalu deploy ulang.
+   Bila keduanya kosong, situs berjalan dalam mode demo.
+3. Paket Hobby Vercel tidak untuk pemakaian komersial — gunakan Pro.
+
+### 3. Data awal (Owner)
+Pengaturan → Toko (alamat, batas diskon, DP minimum) → Pengguna → Impor Produk.
+Cashflow → Catat Kas → Saldo awal untuk Kas, Bank, dan QRIS.
+Piutang dan hutang lama belum punya impor; catat sebelum mulai dipakai atau minta ditambahkan.
+
+## Sebelum dipakai sungguhan
+- [ ] Uji printer 58 mm / 80 mm di perangkat asli (cetak lewat dialog cetak browser)
+- [ ] Uji offline: matikan internet, jual, tutup aplikasi, buka lagi, sambungkan
+- [ ] Uji dua perangkat menjual barang yang sama
+- [ ] Uji pulihkan cadangan database
+- [ ] Ganti `public/icon.svg`, `icon-192.png`, `icon-512.png` dengan logo asli
+
+## Uji otomatis
+    npm test      # aturan bisnis & hak akses di database
+    npm run build
+
+## Struktur
+    supabase/migrations  skema, logika transaksi (api_write), bacaan per layar (api_read)
+    src/lib/store.ts     cache perangkat (SWR) dan antrean offline
+    src/pages            satu berkas per menu
+
+## Belum termasuk
+- Cetak langsung Bluetooth/USB (ESC/POS) — menunggu hasil uji printer
+- Unggah logo dari Pengaturan
+- Realtime: persetujuan diperiksa berkala (4–8 detik)
