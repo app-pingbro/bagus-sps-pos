@@ -51,6 +51,7 @@ create or replace function app.r_pos(p app.profiles) returns jsonb language sql 
     -- sengaja TANPA harga modal
     'products', (select coalesce(jsonb_agg(jsonb_build_object('id',pr.id,'sku',pr.sku,'barcode',pr.barcode,'name',pr.name,'category_id',pr.category_id,
         'description',pr.description,'base_unit',pr.base_unit,'min_stock',pr.min_stock,'image_path',pr.image_path,'active',pr.active,
+        'group_id',to_jsonb(pr)->'group_id','variant_name',to_jsonb(pr)->'variant_name','archived',coalesce((to_jsonb(pr)->>'archived')::boolean,false),
         'stock',coalesce((select qty from app.product_stock where product_id=pr.id),0),
         'units',(select coalesce(jsonb_agg(jsonb_build_object('id',u.id,'name',u.name,'factor',u.factor,'price_retail',u.price_retail,'price_wholesale',u.price_wholesale) order by u.sort),'[]')
                  from app.product_units u where u.product_id=pr.id and u.active)) order by pr.name),'[]') from app.products pr),
@@ -120,7 +121,7 @@ begin
     select coalesce(jsonb_agg(jsonb_build_object('SKU',pr.sku,'Produk',pr.name,'Kategori',c.name,'Stok',st.qty::float8,'Satuan',pr.base_unit,'Minimum',pr.min_stock::float8,
       'Terjual',coalesce((select -sum(qty) from app.stock_movements m where m.product_id=pr.id and m.type in ('penjualan','pembatalan') and app.day(m.created_at) between d1 and d2),0)::float8)
       || case when p.role='owner' then jsonb_build_object('Nilai Persediaan',round(greatest(st.qty,0)*pc.avg_cost)) else '{}'::jsonb end order by pr.name),'[]') into rows
-    from app.products pr left join app.categories c on c.id=pr.category_id join app.product_stock st on st.product_id=pr.id join app.product_costs pc on pc.product_id=pr.id where pr.active;
+    from app.products pr left join app.categories c on c.id=pr.category_id join app.product_stock st on st.product_id=pr.id join app.product_costs pc on pc.product_id=pr.id where not coalesce((to_jsonb(pr)->>'archived')::boolean,false);
     summ := jsonb_build_object('Jumlah SKU',jsonb_array_length(rows));
     if p.role='owner' then summ := summ || jsonb_build_object('Nilai Persediaan',(select coalesce(sum((x->>'Nilai Persediaan')::numeric),0) from jsonb_array_elements(rows) x)); end if;
   elsif k='mutasi' then

@@ -413,6 +413,8 @@ begin
       if p.role='cashier' and not exists(select 1 from app.sales where id=(d->>'ref_id')::uuid and cashier_id=p.id) then raise exception 'AKSES: Bukan transaksi Anda'; end if;
       return app.w_settle(d);
     when 'product' then perform app.need('owner','admin'); return app.w_product(d);
+    when 'product_group' then perform app.need('owner','admin'); return app.w_product_group(d);
+    when 'product_state' then perform app.need('owner','admin'); return app.w_product_state(d);
     when 'product_import' then perform app.need('owner','admin'); return app.w_product_import(d);
     when 'category' then perform app.need('owner','admin');
       insert into app.categories(name) values(trim(d->>'name')) on conflict do nothing; return '{"ok":true}';

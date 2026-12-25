@@ -1,7 +1,7 @@
 // Template, ekspor, baca, dan validasi Excel produk. Pustaka dimuat hanya saat dipakai.
 import type { Product } from './types';
 
-export const COLUMNS = ['SKU', 'Barcode', 'Nama Produk', 'Kategori', 'Satuan', 'Harga Modal', 'Harga Retail', 'Harga Grosir', 'Stok', 'Stok Minimum'];
+export const COLUMNS = ['SKU', 'Barcode', 'Nama Produk', 'Kategori', 'Satuan', 'Harga Modal', 'Harga Jual', 'Harga Grosir', 'Stok', 'Stok Minimum'];
 const KEYS = ['sku', 'barcode', 'name', 'category', 'unit', 'cost', 'retail', 'wholesale', 'stock', 'min'] as const;
 const NUMERIC = ['cost', 'retail', 'wholesale', 'stock', 'min'];
 
@@ -32,7 +32,8 @@ export async function readProducts(file: File): Promise<{ row: number; data: Imp
   let sheet: unknown[][];
   try { sheet = await readSheet(file); } catch { throw new Error('Berkas tidak bisa dibaca. Gunakan format .xlsx dari Template Excel.'); }
   const head = (sheet[0] ?? []).map((c) => String(c ?? '').trim().toLowerCase());
-  const at = COLUMNS.map((c) => head.indexOf(c.toLowerCase()));
+  // berkas dari template lama masih memakai "Harga Retail"
+  const at = COLUMNS.map((c) => { const i = head.indexOf(c.toLowerCase()); return i < 0 && c === 'Harga Jual' ? head.indexOf('harga retail') : i; });
   const missing = COLUMNS.filter((_, i) => at[i] < 0);
   if (missing.length) throw new Error(`Kolom tidak ditemukan: ${missing.join(', ')}. Gunakan Template Excel.`);
   const out = sheet.slice(1).map((cells, n) => {
@@ -74,7 +75,9 @@ export function checkRows(rows: { data: ImportRow; errors: string[] }[], product
     if (!old) {
       if (!d.name) errors.push('Nama Produk wajib diisi');
       if (!d.unit) errors.push('Satuan wajib diisi');
-      if (d.retail === null && !before.length) errors.push('Harga Retail wajib diisi');
+      if (d.retail === null && !before.length) errors.push('Harga Jual wajib diisi');
+    } else if (old.archived && mode === 'update') {
+      errors.push('SKU ada di arsip. Pulihkan produknya dulu');
     } else if (mode === 'update' && d.cost !== null) {
       const size = old.base_unit.toLowerCase() === 'pcs' ? 1 : Number(old.units[0]?.factor || 1);
       if (Math.abs(d.cost - Number(costs[old.id] ?? 0) * size) > 0.5) notes.push('Harga Modal tidak diubah (dihitung dari pembelian)');

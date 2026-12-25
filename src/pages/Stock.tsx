@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Plus, Trash2, Upload, Download, FileSpreadsheet } from 'lucide-react';
+import { ProductForm } from '../features/stock/ProductForm';
+import { ProductTable } from '../features/stock/ProductTable';
 import { usePos } from '../App';
 import { useData, useStatus, write } from '../lib/store';
 import { StockCards } from '../features/stock/StockCards';
@@ -29,8 +31,6 @@ export default function Stock() {
     try { await exportProducts(await (await backend()).read('stock_export'), day()); toast('Data produk diunduh'); }
     catch (e: any) { toast(/fetch|network/i.test(e.message) ? 'Export membutuhkan koneksi internet' : e.message, 'error'); }
   };
-  const catName = (id: string | null) => pos.categories.find((c) => c.id === id)?.name ?? '—';
-  const list = pos.products.filter((p) => `${p.name} ${p.sku} ${catName(p.category_id)}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <div className="stack">
       <StockCards />
@@ -42,10 +42,7 @@ export default function Stock() {
           <button type="button" className="btn" disabled={!online || !data} onClick={() => setImporting(true)}><Upload size={16} /> Import Excel</button>
           <button type="button" className="btn" disabled={!online} onClick={exportAll}><Download size={16} /> Export Excel</button>
           <button type="button" className="btn" onClick={() => downloadTemplate()}><FileSpreadsheet size={16} /> Template Excel</button></div>
-        <div className="card"><Table head={['SKU', 'Produk', 'Kategori', 'Stok', 'Stok minimum', 'Modal / pcs', 'Harga eceran', 'Status']}
-          rows={list.map((p) => ({ key: p.id, onClick: () => setEdit(p), cells: [<span className="mono small">{p.sku}</span>, <b>{p.name}</b>, catName(p.category_id), <span className="mono">{pcs(p.stock, pcsSize(p))}</span>, <span className="mono muted">{pcs(p.min_stock, pcsSize(p))}</span>, <span className="mono">{data ? rp(Number(data.costs[p.id] ?? 0) * pcsSize(p)) : '…'}</span>,
-            <span className="mono">{p.units[0] ? `${rp(p.units[0].price_retail)} / ${p.units[0].name}` : '—'}</span>,
-            !p.active ? <Badge value="Nonaktif" /> : Number(p.stock) <= 0 ? <Badge value="Habis" tone="red" /> : Number(p.stock) <= p.min_stock ? <Badge value="Menipis" tone="amber" /> : <Badge value="Aman" tone="green" />] }))} /></div>
+        <ProductTable q={q} costs={data?.costs} blocked={!online || pending > 0} online={online} onEdit={setEdit} />
       </>}
       {tab === 'Pembelian' && <>
         <div className="toolbar"><span /><button type="button" className="btn primary" disabled={!online} onClick={() => setBuy(true)}><Plus size={18} /> Catat Pembelian</button></div>
@@ -58,50 +55,12 @@ export default function Stock() {
         rows={(data?.movements ?? []).map((m: any) => ({ key: String(m.id), cells: [fDateTime(m.created_at), m.name, m.type, <b className="mono">{m.qty > 0 ? '+' : ''}{pcs(m.qty, Number(m.size || 1))}</b>, m.note] }))} /></div>}
       {tab === 'Kategori' && <div className="card pad"><div className="row"><input className="input" placeholder="Kategori baru" aria-label="Kategori baru" value={cat} onChange={(e) => setCat(e.target.value)} />
         <Action disabled={!cat.trim()} run={async () => { await write('category', { name: cat }); setCat(''); toast('Kategori disimpan'); }}>Tambah</Action></div>
-        {pos.categories.map((c) => <div className="sum" key={c.id}><span>{c.name}</span><span className="muted">{pos.products.filter((p) => p.category_id === c.id).length} produk</span></div>)}</div>}
-      {edit && <ProductForm product={edit === 'new' ? null : edit} cost={edit !== 'new' ? data?.costs[edit.id] : 0} onClose={() => setEdit(null)} />}
+        {pos.categories.map((c) => <div className="sum" key={c.id}><span>{c.name}</span><span className="muted">{pos.products.filter((p) => !p.archived && p.category_id === c.id).length} produk</span></div>)}</div>}
+      {edit && (edit === 'new' || data) && <ProductForm product={edit === 'new' ? null : edit} costs={data?.costs ?? {}} onClose={() => setEdit(null)} />}
       {importing && data && <ImportModal costs={data.costs} onClose={() => setImporting(false)} />}
       {buy && data && <PurchaseForm suppliers={data.suppliers} onClose={() => setBuy(false)} />}
       {pay && <PayDebt bill={pay} onClose={() => setPay(null)} />}
     </div>
-  );
-}
-
-function ProductForm({ product, cost, onClose }: { product: Product | null; cost?: number; onClose: () => void }) {
-  const { pos } = usePos();
-  const [p, set] = useState<any>(() => product ? { ...product, category_id: product.category_id ?? '' } : { sku: '', barcode: '', name: '', category_id: '', description: '', base_unit: 'pcs', min_stock: 0, image_path: null, active: true, cost: 0, opening_stock: 0, units: [{ name: 'pcs', factor: 1, price_retail: 0, price_wholesale: 0 }] });
-  // nilai stok & modal di formulir selalu per pcs; disimpan dalam satuan dasar
-  const sizeNow = String(p.base_unit).trim().toLowerCase() === 'pcs' ? 1 : Number(p.units[0]?.factor || 1);
-  const [min, setMin] = useState(() => (product ? toPcs(product.min_stock, pcsSize(product)) : 0));
-  const payload = () => ({ ...p,
-    min_stock: product && sizeNow === pcsSize(product) && min === toPcs(product.min_stock, sizeNow) ? product.min_stock : fromPcs(min, sizeNow),
-    ...(product ? {} : { opening_stock: fromPcs(p.opening_stock, sizeNow), cost: p.cost / sizeNow }) });
-  const unit = (i: number, v: object) => set({ ...p, units: p.units.map((u: any, j: number) => (j === i ? { ...u, ...v } : u)) });
-  const text = (k: string, label: string) => <Field label={label}><input className="input" value={p[k] ?? ''} onChange={(e) => set({ ...p, [k]: e.target.value })} /></Field>;
-  return (
-    <Modal wide title={product ? 'Ubah Produk' : 'Produk Baru'} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>Batal</button>
-      <Action run={async () => { await write('product', payload()); toast('Produk disimpan'); onClose(); }}>Simpan Produk</Action></>}>
-      <div className="two">{text('name', 'Nama produk')}{text('sku', 'SKU')}{text('barcode', 'Barcode (opsional)')}
-        <Field label="Kategori"><select className="input" value={p.category_id} onChange={(e) => set({ ...p, category_id: e.target.value })}><option value="">—</option>{pos.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-        <Field label="Satuan dasar" hint="gram, ml, meter, atau pcs"><input className="input" value={p.base_unit} disabled={!!product} onChange={(e) => set({ ...p, base_unit: e.target.value })} /></Field>
-        <Field label="Stok minimum (pcs)" hint={sizeNow === 1 ? undefined : `1 pcs = ${qty(sizeNow)} ${p.base_unit} (isi satuan jual pertama)`}><input className="input mono" type="number" min="0" step="any" value={min} onChange={(e) => setMin(Number(e.target.value))} /></Field>
-        {!product && <><Field label="Harga modal per pcs (Rp)"><input className="input mono" type="number" min="0" step="any" value={p.cost} onChange={(e) => set({ ...p, cost: Number(e.target.value) })} /></Field>
-          <Field label="Stok awal (pcs)"><input className="input mono" type="number" step="any" value={p.opening_stock} onChange={(e) => set({ ...p, opening_stock: Number(e.target.value) })} /></Field></>}
-      </div>
-      {product && <p className="muted small">Harga modal rata-rata saat ini: {rp(Number(cost ?? 0) * sizeNow)} per pcs. Berubah otomatis lewat pembelian.</p>}
-      {text('description', 'Deskripsi')}
-      <FilePick label="Foto produk" hint="Dikompres otomatis" name={p.image_path ? 'Foto terpasang' : undefined} onPick={async (f) => {
-        try { const path = await (await backend()).upload('products', `${crypto.randomUUID()}.jpg`, await compress(f, 600)); set((v: any) => ({ ...v, image_path: path })); toast('Foto terunggah'); } catch (e: any) { toast(e.message, 'error'); } }} />
-      <h3>Satuan jual</h3>
-      {p.units.map((u: any, i: number) => <div className="unitrow" key={u.id ?? i}>
-        <Field label="Nama satuan"><input className="input" value={u.name} onChange={(e) => unit(i, { name: e.target.value })} /></Field>
-        <Field label={`Isi (${p.base_unit})`}><input className="input mono" type="number" min="0" step="any" value={u.factor} onChange={(e) => unit(i, { factor: Number(e.target.value) })} /></Field>
-        <Field label="Harga eceran"><Money value={u.price_retail} onChange={(v) => unit(i, { price_retail: v })} /></Field>
-        <Field label="Harga grosir"><Money value={u.price_wholesale} onChange={(v) => unit(i, { price_wholesale: v })} /></Field>
-        <button type="button" className="btn icon ghost" aria-label="Hapus satuan" disabled={p.units.length === 1} onClick={() => set({ ...p, units: p.units.filter((_: any, j: number) => j !== i) })}><Trash2 size={16} /></button></div>)}
-      <button type="button" className="btn" onClick={() => set({ ...p, units: [...p.units, { name: '', factor: 1, price_retail: 0, price_wholesale: 0 }] })}><Plus size={16} /> Satuan</button>
-      {product && <label className="check"><input type="checkbox" checked={p.active} onChange={(e) => set({ ...p, active: e.target.checked })} /> Produk aktif (tampil di Kasir)</label>}
-    </Modal>
   );
 }
 

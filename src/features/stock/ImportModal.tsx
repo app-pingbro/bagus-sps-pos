@@ -64,7 +64,7 @@ export function ImportModal({ costs, onClose }: { costs: Record<string, number>;
             {mode === 'update' && <label className="check"><input type="checkbox" checked={syncStock} onChange={(e) => setSync(e.target.checked)} /> Samakan juga stok dengan isi berkas (tercatat sebagai penyesuaian)</label>}
           </fieldset>
           <p role="status"><b>Pratinjau {rows.length} baris:</b> {count('Baru')} baru · {count('Diperbarui')} diperbarui · {count('Dilewati')} dilewati · <span className={count('Gagal') ? 'red' : ''}>{count('Gagal')} gagal</span></p>
-          <Table head={['Baris', 'SKU', 'Nama Produk', 'Harga Retail', 'Stok', 'Status', 'Keterangan']}
+          <Table head={['Baris', 'SKU', 'Nama Produk', 'Harga Jual', 'Stok', 'Status', 'Keterangan']}
             rows={[...rows].sort((a, b) => Number(b.status === 'Gagal') - Number(a.status === 'Gagal')).map((r) => ({ key: `${r.data.row}`, cells: [r.data.row, <span className="mono small">{r.data.sku || '—'}</span>, r.data.name ?? '—',
               <span className="mono">{r.data.retail === null ? '—' : rp(r.data.retail)}</span>, <span className="mono">{r.data.stock === null ? '—' : `${r.data.stock.toLocaleString('id-ID')} pcs`}</span>,
               <Badge value={r.status} tone={TONE[r.status]} />, [...(r.status === 'Gagal' ? r.errors : []), ...r.notes].join('; ') || '—'] }))} />

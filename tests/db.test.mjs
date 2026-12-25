@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -289,6 +289,53 @@ await t('ekspor lalu import kembali tidak mengubah apa pun (produk gram)', async
   assert.equal(r.updated, 1); assert.equal(await stock('WB-WMX-1K'), before); assert.equal(prod('WB-WMX-1K').min_stock, min);
   assert.equal(prod('WB-WMX-1K').base_unit, 'gram');
   assert.deepEqual(await exp('WB-WMX-1K'), a);
+});
+
+const group = async (p) => { await as('owner'); return write('product_group', p); };
+const list = async () => { await as('owner'); pos = await read('pos'); return pos.products; };
+const vr = (variant, sku, price, stockv, extra = {}) => ({ variant, sku, barcode: '', price_retail: price, price_wholesale: 0, min: 2, cost: 50000, stock: stockv, ...extra });
+const of = async (name) => (await list()).filter((p) => p.name.startsWith(name + ' - ')).sort((a, b) => a.sku.localeCompare(b.sku));
+
+await t('varian: stok, harga, dan penjualan terpisah per varian', async () => {
+  const g = await group({ name: 'Tinta Rubber', variants: [vr('Putih 1 Kg', 'TR-1', 85000, 20), vr('Hitam 1 Kg', 'TR-2', 80000, 15)] });
+  let v = await of('Tinta Rubber');
+  assert.deepEqual(v.map((p) => [p.variant_name, Number(p.stock), p.units[0].price_retail, p.group_id === g.group_id]), [['Putih 1 Kg', 20, 85000, true], ['Hitam 1 Kg', 15, 80000, true]]);
+  await as('cashier'); pos = await read('pos'); await write('sale', sale('TR-2', 3, 80000, 240000));
+  v = await of('Tinta Rubber'); assert.deepEqual(v.map((p) => Number(p.stock)), [20, 12]);
+  await assert.rejects((as('cashier'), write('product_group', { name: 'x', variants: [vr('a', 'X-1', 1, 0)] })), /AKSES/);
+  await assert.rejects(group({ name: 'Gagal', variants: [vr('A', 'G-1', 1, 0), vr('a', 'G-2', 1, 0)] }), /dua kali/);
+  await assert.rejects(group({ name: 'Gagal', variants: [vr('A', 'G-1', 1, 0), vr('B', 'TR-1', 1, 0)] }), /SKU/);
+  assert.ok(!(await list()).some((p) => p.sku === 'G-1'), 'gagal harus batal seluruhnya');
+});
+
+await t('hapus varian: berriwayat diarsipkan, tanpa riwayat dihapus; ganti nama induk ikut', async () => {
+  let v = await of('Tinta Rubber');
+  const keep = v.map((p) => ({ id: p.id, variant: p.variant_name, sku: p.sku, price_retail: p.units[0].price_retail, price_wholesale: 0, min: 2 }));
+  await group({ group_id: v[0].group_id, name: 'Tinta Rubber', variants: [...keep, vr('Merah 1 Kg', 'TR-3', 90000, 10)] });
+  v = await of('Tinta Rubber'); assert.equal(v.length, 3);
+  await group({ group_id: v[0].group_id, name: 'Rubber Ink', variants: [keep[0]], remove: [v[1].id, v[2].id] });
+  v = await of('Rubber Ink');
+  assert.deepEqual(v.map((p) => [p.sku, p.archived, p.active, Number(p.stock)]), [['TR-1', false, true, 20], ['TR-2', true, false, 12]]);
+  const r = await imp([row({ sku: 'TR-2', barcode: null })], { mode: 'update' }); assert.match(r.failed[0].message, /arsip/);
+  await as('owner'); await write('product_state', { op: 'restore', ids: [v[1].id] });
+  assert.equal((await of('Rubber Ink'))[1].active, true);
+});
+
+await t('produk lama menjadi varian tanpa kehilangan stok & riwayat', async () => {
+  await list(); const old = prod('WB-BLK-1K'); const before = Number(old.stock);
+  await group({ name: 'CMYK', variants: [{ id: old.id, variant: 'Black', sku: old.sku, price_retail: 105000, price_wholesale: 98000, min: 3 }, vr('Cyan', 'CM-2', 105000, 4)] });
+  await list(); const now = prod('WB-BLK-1K');
+  assert.deepEqual([now.id, Number(now.stock), now.base_unit, now.min_stock, now.name], [old.id, before, 'gram', old.min_stock, 'CMYK - Black']);
+});
+
+await t('sembunyikan tetap dihitung di stok; hapus berriwayat keluar dari ringkasan', async () => {
+  await list(); const p = prod('IMP-1'); await as('owner'); const a = await read('stock_summary');
+  await write('product_state', { op: 'hide', ids: [p.id] });
+  assert.deepEqual(await read('stock_summary'), a);
+  const r = await write('product_state', { op: 'delete', ids: [p.id] });
+  assert.equal(r.archived, 1); assert.equal((await read('stock_summary')).units, a.units - 20);
+  assert.ok((await read('report', { kind: 'stok' })).rows.every((x) => x.SKU !== 'IMP-1'));
+  assert.equal(await exp('IMP-1'), undefined);
 });
 
 console.log(pass, 'uji lulus');

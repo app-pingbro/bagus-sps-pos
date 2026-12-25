@@ -12,6 +12,8 @@ import { Thumb } from '../features/pos/Thumb';
 import { CustomerModal } from '../features/pos/CustomerModal';
 import { Scanner } from '../features/pos/Scanner';
 import { PayModal } from '../features/pos/PayModal';
+import { VariantPicker } from '../features/pos/VariantPicker';
+import { groupName, pcsSize, toPcs } from '../lib/stock';
 
 export default function Pos() {
   const { pos } = usePos();
@@ -23,6 +25,7 @@ export default function Pos() {
   const [sheet, setSheet] = useState(false);
   const [modal, setModal] = useState<'pay' | 'customer' | 'checkout-customer' | 'scan' | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [picking, setPicking] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
 
   const catName = (id: string | null) => pos.categories.find((c) => c.id === id)?.name ?? '';
@@ -30,6 +33,17 @@ export default function Pos() {
     const n = q.trim().toLowerCase();
     return pos.products.filter((p) => p.active && (!cat || p.category_id === cat) && (!n || `${p.name} ${p.sku} ${p.barcode ?? ''} ${catName(p.category_id)}`.toLowerCase().includes(n)));
   }, [pos, q, cat]);
+  // varian satu produk tampil sebagai satu kartu
+  const cards = useMemo(() => {
+    const seen = new Set<string>();
+    return list.flatMap((p): { p: Product; variants: Product[] | null }[] => {
+      if (!p.group_id) return [{ p, variants: null }];
+      if (seen.has(p.group_id)) return [];
+      seen.add(p.group_id);
+      return [{ p, variants: pos.products.filter((x) => x.active && x.group_id === p.group_id) }];
+    });
+  }, [list, pos]);
+  const picked = picking ? pos.products.filter((x) => x.active && x.group_id === picking) : [];
   const customer = pos.customers.find((c) => c.id === cart.customer) ?? (cart.picked && cart.picked.id === cart.customer ? cart.picked : null);
   const t = totals(cart.lines, cart.discount);
   const short = stockShort(cart.lines, pos.products);
@@ -71,7 +85,7 @@ export default function Pos() {
         <div className="row">
           <div className="search"><Search size={18} />
             <input ref={search} className="input" placeholder="Cari nama produk, SKU, atau scan barcode…" aria-label="Cari produk" value={q} onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && q.trim() && !scanned(q.trim()) && list.length === 1) { add(list[0]); setQ(''); } }} /></div>
+              onKeyDown={(e) => { if (e.key === 'Enter' && q.trim() && !scanned(q.trim()) && cards.length === 1) { const c = cards[0]; if (c.variants) setPicking(c.p.group_id!); else { add(c.p); setQ(''); } } }} /></div>
           <button type="button" className="btn" onClick={() => setModal('scan')}><ScanBarcode size={18} /> <span className="hide-sm">Scan</span></button>
         </div>
         <div className="chips">
@@ -80,17 +94,20 @@ export default function Pos() {
         </div>
         {!list.length && <div className="empty">Tidak ada produk yang cocok.</div>}
         <div className="grid-products">
-          {list.slice(0, 120).map((p) => {
-            const n = inCart(p.id), stock = Number(p.stock), u = p.units[0];
-            const state = stock <= 0 ? 'out' : stock <= p.min_stock ? 'low' : '';
+          {cards.slice(0, 120).map(({ p, variants }) => {
+            const all = variants ?? [p], u = p.units[0];
+            const n = all.reduce((sum, x) => sum + inCart(x.id), 0), stock = Number(p.stock);
+            const state = all.every((x) => Number(x.stock) <= 0) ? 'out' : all.some((x) => Number(x.stock) <= x.min_stock) ? 'low' : '';
+            const prices = all.map((x) => (x.units[0] ? priceOf(x.units[0], cart.type) : 0));
+            const name = variants ? groupName(p) : p.name;
             return (
-              <button type="button" key={p.id} className={`product ${n ? 'picked' : ''} ${state}`} onClick={() => add(p)}>
+              <button type="button" key={p.id} className={`product ${n ? 'picked' : ''} ${state}`} onClick={() => (variants ? setPicking(p.group_id!) : add(p))}>
                 <div className="thumb"><Thumb p={p} category={catName(p.category_id)} />
                   {n > 0 && <span className="count">{qty(n)}</span>}
                   {state && <span className={`badge ${state === 'out' ? 'red' : 'amber'} tag`}>{state === 'out' ? 'Stok habis' : 'Stok menipis'}</span>}</div>
-                <b>{p.name}</b><span className="mono small muted">{p.sku}</span>
-                <div className="price mono">{u ? rp(priceOf(u, cart.type)) : '—'}</div>
-                <span className="mono small stock">Stok: {u ? amountOf(stock / u.factor, u.name) : qty(stock)}</span>
+                <b>{name}</b><span className="mono small muted">{variants ? `${variants.length} varian` : p.sku}</span>
+                <div className="price mono">{!u ? '—' : variants && Math.min(...prices) !== Math.max(...prices) ? `Mulai ${rp(Math.min(...prices))}` : rp(prices[0])}</div>
+                <span className="mono small stock">Stok: {variants ? `${qty(variants.reduce((sum, x) => sum + Math.max(toPcs(x.stock, pcsSize(x)), 0), 0))} pcs` : u ? amountOf(stock / u.factor, u.name) : qty(stock)}</span>
               </button>);
           })}
         </div>
@@ -147,6 +164,7 @@ export default function Pos() {
         <button type="button" className="btn primary" onClick={() => setSheet(true)}>Lihat Keranjang <ChevronUp size={16} /></button></div>}
 
       {(modal === 'customer' || modal === 'checkout-customer') && <CustomerModal checkout={modal === 'checkout-customer'} onClose={() => setModal(null)} onPick={(c, type) => pickCustomer(c, type, modal === 'checkout-customer')} />}
+      {picking && picked.length > 0 && <VariantPicker variants={picked} type={cart.type} onClose={() => setPicking(null)} onPick={(p) => { add(p); setPicking(null); setQ(''); toast(`${p.name} ditambahkan`); }} />}
       {modal === 'scan' && <Scanner onClose={() => setModal(null)} onCode={(c) => { scanned(c); setModal(null); }} />}
       {modal === 'pay' && <PayModal cart={cart} customer={customer} online={online} onClose={() => setModal(null)} onDone={(r) => { setModal(null); setSheet(false); setCart(() => EMPTY); setReceipt(r); }} />}
     </div>
