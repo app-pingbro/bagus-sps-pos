@@ -240,8 +240,11 @@ begin
   if coalesce(jsonb_array_length(d->'units'),0)=0 then raise exception 'Minimal satu satuan jual'; end if;
   if exists(select 1 from app.products where lower(sku)=lower(trim(d->>'sku')) and id<>pid) then raise exception 'SKU sudah dipakai'; end if;
   isnew := not exists(select 1 from app.products where id=pid);
+  -- barcode tidak boleh dipakai dua produk (dicek saat produk baru atau barcode diganti)
+  if nullif(trim(d->>'barcode'),'') is not null and (select barcode from app.products where id=pid) is distinct from trim(d->>'barcode')
+     and exists(select 1 from app.products where lower(barcode)=lower(trim(d->>'barcode')) and id<>pid) then raise exception 'Barcode sudah dipakai produk lain'; end if;
   insert into app.products(id,sku,barcode,name,category_id,description,base_unit,min_stock,image_path,active)
-  values(pid,trim(d->>'sku'),nullif(d->>'barcode',''),trim(d->>'name'),nullif(d->>'category_id','')::uuid,coalesce(d->>'description',''),trim(d->>'base_unit'),coalesce((d->>'min_stock')::numeric,0),d->>'image_path',coalesce((d->>'active')::boolean,true))
+  values(pid,trim(d->>'sku'),nullif(trim(d->>'barcode'),''),trim(d->>'name'),nullif(d->>'category_id','')::uuid,coalesce(d->>'description',''),trim(d->>'base_unit'),coalesce((d->>'min_stock')::numeric,0),d->>'image_path',coalesce((d->>'active')::boolean,true))
   on conflict(id) do update set sku=excluded.sku,barcode=excluded.barcode,name=excluded.name,category_id=excluded.category_id,description=excluded.description,base_unit=excluded.base_unit,min_stock=excluded.min_stock,image_path=excluded.image_path,active=excluded.active,updated_at=now();
   for u in select * from jsonb_array_elements(d->'units') loop
     uid_ := coalesce(nullif(u->>'id','')::uuid, gen_random_uuid()); keep := keep||uid_; n:=n+1;
@@ -410,6 +413,7 @@ begin
       if p.role='cashier' and not exists(select 1 from app.sales where id=(d->>'ref_id')::uuid and cashier_id=p.id) then raise exception 'AKSES: Bukan transaksi Anda'; end if;
       return app.w_settle(d);
     when 'product' then perform app.need('owner','admin'); return app.w_product(d);
+    when 'product_import' then perform app.need('owner','admin'); return app.w_product_import(d);
     when 'category' then perform app.need('owner','admin');
       insert into app.categories(name) values(trim(d->>'name')) on conflict do nothing; return '{"ok":true}';
     when 'purchase' then perform app.need('owner','admin'); return app.w_purchase(d);

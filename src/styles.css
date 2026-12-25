@@ -43,7 +43,7 @@ input.input.mono{font-family:var(--mono)}.input.big{font-size:18px;font-weight:7
 .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:16px;white-space:nowrap}
 .badge.green{background:#DCFCE7;color:#166534}.badge.cyan{background:#E0F7FE;color:#00749A}.badge.amber{background:#FEF3C7;color:#92400E}.badge.red{background:#FEE2E2;color:#991B1B}.badge.pink{background:#FFE4F2;color:#C4006B}.badge.gray{background:var(--subtle);color:var(--muted)}
 .alert{display:flex;gap:10px;padding:12px;border-radius:8px;font-size:12px;line-height:16px;border:1px solid}.alert svg{flex:none}
-.alert.amber{background:#FEF3C7;color:#92400E;border-color:#FDE68A}.alert.red{background:#FEE2E2;color:#991B1B;border-color:#FECACA}
+.alert.green{background:#DCFCE7;color:#166534;border-color:#BBF7D0}.alert.amber{background:#FEF3C7;color:#92400E;border-color:#FDE68A}.alert.red{background:#FEE2E2;color:#991B1B;border-color:#FECACA}
 .empty{padding:32px 16px;text-align:center;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:8px}
 .skeleton{border-radius:12px;background:linear-gradient(90deg,var(--subtle),var(--border),var(--subtle));background-size:200% 100%;animation:sh 1.2s infinite linear}
 @keyframes sh{to{background-position:-200% 0}}@keyframes spin{to{transform:rotate(360deg)}}.spin{animation:spin 1s linear infinite}
@@ -214,6 +214,10 @@ i.y{background:var(--primary);border:1.5px solid #0A0A0A}i.m{background:var(--ma
 .act.blue{color:var(--cyan-text)}.act.orange{color:#C2410C}.act.red{color:var(--danger)}
 .pager{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.pager nav{display:flex;align-items:center;gap:4px;margin-left:auto}.pager nav>span{display:inline-flex;align-items:center;gap:4px}.pager select{width:auto}
 @media (max-width:1399px){.sales-table .ic>svg{display:none}.sales-table th,.sales-table td{padding-left:6px;padding-right:6px}.product-cell{max-width:150px}}
+.summary.a{--accent:#F59E0B}
+.excel-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.import-opts{border:1px solid var(--border);border-radius:10px;display:flex;flex-wrap:wrap;gap:4px 16px;padding:8px 12px}.import-opts legend{font-size:12px;color:var(--muted);padding:0 4px}
+@media (max-width:700px){.excel-actions{justify-content:stretch}.excel-actions .btn{flex:1 1 140px;justify-content:center}}
 @media (max-width:1100px){
 .sales-table thead{display:none}.sales-table table,.sales-table tbody{display:block}.sales-table tbody tr{display:block;padding:10px 0;border-bottom:1px solid var(--border)}
 .sales-table td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;padding:3px 14px;text-align:right;width:auto}
@@ -257,3 +261,4 @@ i.y{background:var(--primary);border:1.5px solid #0A0A0A}i.m{background:var(--ma
   #receipt{position:fixed;left:0;top:0;width:100%;box-shadow:none;padding:2mm}
   dialog.modal{position:static;max-height:none;border:0;box-shadow:none;transform:none;animation:none}
 }
+.modal header .modal-title{margin-right:auto}.modal td .mono{white-space:nowrap}

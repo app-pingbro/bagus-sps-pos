@@ -194,11 +194,13 @@ begin
   end if;
   if not mgr then raise exception 'AKSES: Ditolak'; end if;
   case action
+    when 'stock_summary' then return app.r_stock_summary();
+    when 'stock_export' then return app.r_stock_export();
     when 'stock' then return jsonb_build_object(
       'costs',(select coalesce(jsonb_object_agg(product_id,avg_cost),'{}') from app.product_costs),
       'purchases',(select coalesce(jsonb_agg(x),'[]') from (select b.id,b.number,b.date,b.total,b.paid,b.total-b.paid due,s.name supplier,b.proof_path from app.purchases b join app.suppliers s on s.id=b.supplier_id order by b.created_at desc limit 200) x),
       'suppliers',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name) order by name),'[]') from app.suppliers),
-      'movements',(select coalesce(jsonb_agg(x),'[]') from (select m.id,pr.name,m.qty,pr.base_unit unit,m.type,m.note,m.created_at from app.stock_movements m join app.products pr on pr.id=m.product_id order by m.id desc limit 200) x));
+      'movements',(select coalesce(jsonb_agg(x),'[]') from (select m.id,pr.name,m.qty,app.pcs_size(pr) size,m.type,m.note,m.created_at from app.stock_movements m join app.products pr on pr.id=m.product_id order by m.id desc limit 200) x));
     when 'finance' then return jsonb_build_object(
       'accounts',app.balances(),
       'entries',(select coalesce(jsonb_agg(x),'[]') from (select e.id,a.name account,e.amount,e.type,e.note,e.created_at,e.proof_path from app.cash_entries e join app.accounts a on a.id=e.account_id where app.day(e.created_at) between d1 and d2 order by e.created_at desc limit 300) x),

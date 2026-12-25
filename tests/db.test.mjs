@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -248,6 +248,47 @@ await t('daftar rekap memuat nama & jumlah barang tanpa harga modal', async () =
   const list = await read('sales', { from: '2000-01-01', to: '2100-01-01' });
   assert.ok(list.length && list.every((s) => s.items.length && s.items[0].name && s.items[0].qty > 0));
   assert.ok(!/cost|hpp/i.test(JSON.stringify(list)));
+});
+
+const imp = async (rows, o = {}) => { await as('owner'); return write('product_import', { rows, mode: 'skip', sync_stock: false, ...o }); };
+const exp = async (sku) => { await as('owner'); return (await read('stock_export')).find((r) => r.sku === sku); };
+const row = (o) => ({ row: 2, sku: 'IMP-1', barcode: '899001', name: 'Lem Meja', category: 'Lem Baru', unit: 'botol', cost: 10000, retail: 15000, wholesale: 14000, stock: 12, min: 3, ...o });
+
+await t('ringkasan stok: unit pcs, menipis/habis terpisah, nilai = modal x stok', async () => {
+  await as('owner'); const s = await read('stock_summary'), list = (await read('stock_export'));
+  const near = (a, b) => assert.ok(Math.abs(a - b) <= 2, `${a} != ${b}`);
+  near(s.units, list.reduce((n, r) => n + Math.max(r.stock, 0), 0));
+  near(s.value / 1000, list.reduce((n, r) => n + Math.max(r.stock, 0) * r.cost, 0) / 1000);
+  assert.equal(s.out, list.filter((r) => r.stock <= 0).length);
+  assert.equal(s.low, list.filter((r) => r.stock > 0 && r.stock <= r.min).length);
+  await as('cashier'); await assert.rejects(read('stock_summary'), /AKSES/); await assert.rejects(read('stock_export'), /AKSES/);
+  await assert.rejects(write('product_import', { rows: [row()] }), /AKSES/);
+});
+
+await t('import produk baru, duplikat SKU/barcode ditolak per baris', async () => {
+  const before = (await (as('owner'), read('stock_summary')));
+  const r = await imp([row(), row({ row: 3, sku: 'imp-1' }), row({ row: 4, sku: 'IMP-2' }), row({ row: 5, sku: 'IMP-3', barcode: '899003', retail: null })]);
+  assert.deepEqual([r.created, r.skipped, r.failed.map((f) => f.row)], [1, 1, [4, 5]]);
+  assert.match(r.failed[0].message, /Barcode/);
+  await as('owner'); const after = await read('stock_summary');
+  assert.equal(after.units, before.units + 12); assert.equal(after.value, before.value + 120000);
+});
+
+await t('import ulang tidak menggandakan stok; stok hanya disetel bila diminta', async () => {
+  await imp([row({ stock: 99 })]); assert.equal((await exp('IMP-1')).stock, 12);
+  await imp([row({ stock: 99, retail: 16000 })], { mode: 'update' });
+  let p = await exp('IMP-1'); assert.deepEqual([p.stock, p.retail, p.cost], [12, 16000, 10000]);
+  await imp([row({ stock: 20 })], { mode: 'update', sync_stock: true });
+  await imp([row({ stock: 20 })], { mode: 'update', sync_stock: true });
+  assert.equal((await exp('IMP-1')).stock, 20);
+});
+
+await t('ekspor lalu import kembali tidak mengubah apa pun (produk gram)', async () => {
+  const a = await exp('WB-WMX-1K'); const before = await stock('WB-WMX-1K'); const min = prod('WB-WMX-1K').min_stock;
+  const r = await imp([{ row: 2, ...a }], { mode: 'update', sync_stock: true });
+  assert.equal(r.updated, 1); assert.equal(await stock('WB-WMX-1K'), before); assert.equal(prod('WB-WMX-1K').min_stock, min);
+  assert.equal(prod('WB-WMX-1K').base_unit, 'gram');
+  assert.deepEqual(await exp('WB-WMX-1K'), a);
 });
 
 console.log(pass, 'uji lulus');
