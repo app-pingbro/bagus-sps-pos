@@ -11,11 +11,13 @@ const STATUS: Record<string, [ComponentType<{ size?: number }>, string]> = {
   Lunas: [CircleCheck, 'green'], Sebagian: [Clock, 'cyan'], 'Belum Dibayar': [Clock, 'amber'], Dibatalkan: [CircleX, 'red'], Diretur: [Undo2, 'pink'],
 };
 
-export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
+export type DetailMode = 'view' | 'struk' | 'settle' | 'return' | 'void';
+
+export function Detail({ id, onClose, start = 'view' }: { id: string; onClose: () => void; start?: DetailMode }) {
   const { pos } = usePos();
   const { online } = useStatus();
   const { data: s, error, reload } = useData('sale', { id }, 0);
-  const [mode, setMode] = useState<'view' | 'struk' | 'settle' | 'return' | 'void'>('view');
+  const [mode, setMode] = useState<DetailMode>(start);
   const [reason, setReason] = useState('');
   const [amount, setAmount] = useState(0);
   const [account, setAccount] = useState(pos.accounts[0]?.id);
@@ -23,7 +25,10 @@ export function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   const [refund, setRefund] = useState<'uang' | 'piutang'>('uang');
   const [menu, setMenu] = useState(false);
   const form = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (mode !== 'view') form.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [mode]);
+  useEffect(() => { if (mode !== 'view') form.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [mode, !!s]);
+  // dibuka langsung dari ikon "Terima Pembayaran": isi nominal dengan sisa tagihan
+  const due = s?.due;
+  useEffect(() => { if (start === 'settle' && due) setAmount(due); }, [due]);
   if (!s) return <Modal title="Detail Transaksi" onClose={onClose}>{error ? <LoadError error={error} onRetry={reload} /> : <div className="skeleton" style={{ height: 200 }} />}</Modal>;
   const owner = pos.me.role === 'owner';
   const done = (r: any) => { toast(r.pending ? 'Pengajuan dikirim ke Owner' : 'Tersimpan', r.pending ? 'warn' : 'ok'); setMode('view'); reload(); };

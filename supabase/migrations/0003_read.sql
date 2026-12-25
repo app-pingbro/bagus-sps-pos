@@ -158,7 +158,9 @@ begin
     when 'pos' then return app.r_pos(p);
     when 'dashboard' then return app.r_dashboard(p,d);
     when 'sales_summary' then return app.r_sales_summary(p,d1,d2);
-    when 'sales' then return (select coalesce(jsonb_agg(app.sale_row(s) order by s.created_at desc),'[]')
+    when 'sales' then return (select coalesce(jsonb_agg(app.sale_row(s) || jsonb_build_object('items',
+          (select coalesce(jsonb_agg(jsonb_build_object('name',i.name,'qty',i.qty) order by i.name),'[]') from app.sale_items i where i.sale_id=s.id))
+        order by s.created_at desc),'[]')
       from (select * from app.sales where app.day(created_at) between d1 and d2 and (mgr or cashier_id=p.id) order by created_at desc limit 1000) s);
     when 'sale' then
       return (select app.sale_row(s) || jsonb_build_object('subtotal',s.subtotal,'change',s.change,'tendered',s.tendered,'note',s.note,'dp_pct',s.dp_pct,

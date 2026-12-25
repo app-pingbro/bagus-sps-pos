@@ -243,4 +243,11 @@ await t('hitungan filter metode & status sama dengan isi daftar', async () => {
   assert.equal(empty.total, 0); assert.deepEqual(empty.methods, {});
 });
 
+await t('daftar rekap memuat nama & jumlah barang tanpa harga modal', async () => {
+  await as('cashier');
+  const list = await read('sales', { from: '2000-01-01', to: '2100-01-01' });
+  assert.ok(list.length && list.every((s) => s.items.length && s.items[0].name && s.items[0].qty > 0));
+  assert.ok(!/cost|hpp/i.test(JSON.stringify(list)));
+});
+
 console.log(pass, 'uji lulus');
