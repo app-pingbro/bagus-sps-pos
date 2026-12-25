@@ -15,12 +15,12 @@ export function Toasts() {
   return <div className="toasts" role="status" aria-live="polite">{items.map((t) => <div key={t.id} className={`toast ${t.type}`}>{t.text}</div>)}</div>;
 }
 
-export function Modal({ title, sub, onClose, children, footer, wide }: { title: string; sub?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+export function Modal({ title, sub, onClose, children, footer, wide, icon, className = '' }: { title: string; sub?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; icon?: ReactNode; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   return (
-    <dialog ref={ref} className={`modal ${wide ? 'wide' : ''}`} onCancel={(e) => { e.preventDefault(); onClose(); }} aria-label={title}>
-      <header><div><h2>{title}</h2>{sub && <div className="mono muted small">{sub}</div>}</div>
+    <dialog ref={ref} className={`modal ${wide ? 'wide' : ''} ${className}`} onCancel={(e) => { e.preventDefault(); onClose(); }} aria-label={title}>
+      <header>{icon && <span className="modal-icon" aria-hidden="true">{icon}</span>}<div className="modal-title"><h2>{title}</h2>{sub && <div className="mono muted small">{sub}</div>}</div>
         <button type="button" className="btn icon" onClick={onClose} aria-label="Tutup"><X size={18} /></button></header>
       <div className="modal-body">{children}</div>
       {footer && <footer>{footer}</footer>}

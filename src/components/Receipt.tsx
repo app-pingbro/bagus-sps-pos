@@ -41,15 +41,9 @@ function draw(r: Receipt, s: Settings) {
   return out;
 }
 
-export function ReceiptView({ receipt: r, settings, onNew }: { receipt: Receipt; settings: Settings; onNew?: () => void }) {
-  const [mm, setMm] = useState<58 | 80>(settings.paper_mm);
-  const s = { ...settings, paper_mm: mm };
-  const print = () => {
-    document.getElementById('print-page')?.remove();
-    const st = document.createElement('style'); st.id = 'print-page';
-    st.textContent = `@page{size:${mm}mm auto;margin:0}`; document.head.appendChild(st);
-    window.print();
-  };
+/** Unduh & bagikan struk; tidak memerlukan tampilan struk di layar. */
+export function receiptActions(r: Receipt, s: Settings) {
+  const mm = s.paper_mm;
   const png = () => { const a = document.createElement('a'); a.download = `Struk ${r.number}.png`; a.href = draw(r, s).toDataURL('image/png'); a.click(); };
   const pdf = async () => {
     const { jsPDF } = await import('jspdf');
@@ -62,6 +56,19 @@ export function ReceiptView({ receipt: r, settings, onNew }: { receipt: Receipt;
     const text = [`*${s.store_name}*`, `Struk ${r.number}`, `${fDate(r.created_at)} ${fTime(r.created_at)}`, '', ...r.items.map((i) => `${i.name} — ${amountOf(i.qty, i.unit_name)} = ${rp(i.line_total)}`), '', `Total: ${rp(r.total)}`, `Dibayar: ${rp(r.paid)}`, ...(r.due > 0 ? [`Sisa tagihan: ${rp(r.due)}`] : []), '', s.footer].join('\n');
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   };
+  return { png, pdf, wa };
+}
+
+export function ReceiptView({ receipt: r, settings, onNew }: { receipt: Receipt; settings: Settings; onNew?: () => void }) {
+  const [mm, setMm] = useState<58 | 80>(settings.paper_mm);
+  const s = { ...settings, paper_mm: mm };
+  const print = () => {
+    document.getElementById('print-page')?.remove();
+    const st = document.createElement('style'); st.id = 'print-page';
+    st.textContent = `@page{size:${mm}mm auto;margin:0}`; document.head.appendChild(st);
+    window.print();
+  };
+  const { png, pdf, wa } = receiptActions(r, s);
   return (
     <div className="receipt-layout">
       <div className={`paper mm${mm}`} id="receipt">
