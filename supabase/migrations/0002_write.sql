@@ -58,6 +58,13 @@ begin
   return res;
 end $$;
 
+-- Metode bayar harus cocok dengan jenis akun, agar saldo laci/bank/QRIS tidak tercampur
+create or replace function app.check_method(m text, acc uuid) returns void language plpgsql stable as $$
+begin
+  if (select type from app.accounts where id=acc) is distinct from (case m when 'tunai' then 'cash' when 'transfer' then 'bank' when 'qris' then 'qris' end) then
+    raise exception 'Metode pembayaran tidak sesuai dengan akun tujuan'; end if;
+end $$;
+
 create or replace function app.w_sale(s jsonb) returns jsonb language plpgsql as $$
 declare p app.profiles := app.me(); sid uuid := (s->>'id')::uuid; issues text[]; ap app.approvals;
   it jsonb; pay jsonb; u app.product_units; pr app.products; item_id uuid; sub bigint:=0; disc bigint; tot bigint; paid bigint:=0;
@@ -110,6 +117,7 @@ begin
   for pay in select * from jsonb_array_elements(coalesce(s->'payments','[]')) loop
     amt := (pay->>'amount')::bigint;
     if amt <= 0 then continue; end if;
+    perform app.check_method(pay->>'method',(pay->>'account_id')::uuid);
     insert into app.sale_payments(sale_id,method,account_id,amount,proof_path,created_at)
       values(sid,pay->>'method',(pay->>'account_id')::uuid,amt,pay->>'proof_path',ts);
     insert into app.cash_entries(account_id,amount,type,ref_id,note,proof_path,user_id,created_at)
@@ -203,6 +211,12 @@ $$;
 create or replace function app.ask(act text, d jsonb) returns jsonb language plpgsql as $$
 declare i uuid;
 begin
+  -- batal/retur yang sama dan masih menunggu tidak diajukan dua kali (mencegah retur ganda)
+  if act in ('void','return') then
+    select id into i from app.approvals where status='pending' and action=act and requested_by=auth.uid()
+      and payload->>'sale_id'=d->>'sale_id' and (act='void' or payload->'lines'=d->'lines') limit 1;
+    if i is not null then return jsonb_build_object('pending',true,'approval_id',i); end if;
+  end if;
   insert into app.approvals(action,payload,summary,reason,requested_by)
   values(act,d,app.summary_of(act,d),coalesce(d->>'reason',d->>'note',''),auth.uid()) returning id into i;
   perform app.log('pengajuan', app.summary_of(act,d), d);
@@ -308,6 +322,7 @@ begin
   if d->>'kind'='piutang' then
     select * into s from app.sales where id=(d->>'ref_id')::uuid for update;
     if s.id is null or s.void or amt > s.total-s.returned-s.paid then raise exception 'Nominal melebihi sisa tagihan'; end if;
+    perform app.check_method(d->>'method',acc);
     update app.sales set paid=paid+amt where id=s.id;
     insert into app.sale_payments(sale_id,method,account_id,amount,proof_path) values(s.id,d->>'method',acc,amt,d->>'proof_path');
     insert into app.cash_entries(account_id,amount,type,ref_id,note,proof_path,user_id) values(acc,amt,'receivable',s.id,'Pelunasan '||s.number,d->>'proof_path',auth.uid());
@@ -450,7 +465,9 @@ begin
         where id=(d->>'id')::uuid and role<>'owner' and d->>'role' in ('admin','cashier');
       perform app.log('pengguna', d->>'full_name', d); return '{"ok":true}';
     when 'prefs' then update app.profiles set dark=(d->>'dark')::boolean where id=p.id; return '{"ok":true}';
-    when 'session' then perform app.log(d->>'event', p.full_name); return '{"ok":true}';
+    when 'session' then
+      if d->>'event' is null or d->>'event' not in ('login','logout') then raise exception 'Aksi tidak dikenal'; end if;
+      perform app.log(d->>'event', p.full_name); return '{"ok":true}';
     when 'device' then
       select to_jsonb(x.code) into res from app.devices x where device_id=(d->>'device_id')::uuid;
       if res is null then

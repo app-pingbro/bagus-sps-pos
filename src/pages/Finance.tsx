@@ -39,6 +39,7 @@ function Balances() {
       <Tabs items={PERIODS.slice(0, 5) as unknown as Period[]} value={period} onChange={setPeriod} />
       <div className="card"><Table head={['Waktu', 'Akun', 'Jenis', 'Keterangan', 'Nominal', 'Bukti']}
         rows={data.entries.map((e: any) => ({ key: e.id, cells: [fDateTime(e.created_at), e.account, e.type, e.note, <b className={`mono ${e.amount < 0 ? 'red' : 'green'}`}>{rp(e.amount)}</b>, <ProofLink path={e.proof_path} />] }))} /></div>
+      {data.entries.length >= 300 && <small className="muted">Daftar menampilkan 300 catatan terbaru. Saldo tetap menghitung semuanya; daftar lengkap ada di Laporan Keuangan.</small>}
     </>
   );
 }

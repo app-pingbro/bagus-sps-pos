@@ -91,9 +91,9 @@ begin
         'expense',coalesce((select -sum(amount) from app.cash_entries where type='expense' and app.day(created_at)=g::date),0)) order by g)
       from generate_series(greatest(d1, d2-30) - case when len<7 then 7-len else 0 end, d2, interval '1 day') g),
     'monthly',(select jsonb_agg(jsonb_build_object('date',to_char(g,'YYYY-MM'),
-        'revenue',coalesce((select sum(total-returned) from app.sales where not void and to_char(app.day(created_at),'YYYY-MM')=to_char(g,'YYYY-MM')),0)) order by g)
+        'revenue',coalesce((select sum(total-returned) from app.sales where not void and app.day(created_at) >= g::date and app.day(created_at) < (g + interval '1 month')::date),0)) order by g)
       from generate_series(date_trunc('month',d2::timestamp)-interval '5 month', date_trunc('month',d2::timestamp), interval '1 month') g),
-    'top',(select coalesce(jsonb_agg(x),'[]') from (select i.name, sum(i.line_total) total, sum((i.qty-i.returned_qty)*i.factor)::float8 qty from app.sale_items i join app.sales s on s.id=i.sale_id
+    'top',(select coalesce(jsonb_agg(x),'[]') from (select i.name, sum(round((i.qty-i.returned_qty)*i.price))::bigint total, sum((i.qty-i.returned_qty)*i.factor)::float8 qty from app.sale_items i join app.sales s on s.id=i.sale_id
         where not s.void and app.day(s.created_at) between d1 and d2 group by i.name order by 2 desc limit 5) x),
     'low',(select coalesce(jsonb_agg(x),'[]') from (select pr.name, st.qty::float8 qty, pr.base_unit unit from app.products pr join app.product_stock st on st.product_id=pr.id where pr.active and st.qty<=pr.min_stock and not coalesce((to_jsonb(pr)->>'unlimited')::boolean,false) order by st.qty limit 6) x),
     'methods',(select coalesce(jsonb_agg(x),'[]') from (select method, sum(amount) total from app.sale_payments sp where app.day(sp.created_at) between d1 and d2 and not exists(select 1 from app.sales s where s.id=sp.sale_id and s.void) group by method) x),
@@ -119,7 +119,7 @@ begin
     if prof then summ := summ || jsonb_build_object('Keuntungan Kotor',app.gross(d1,d2)); end if;
   elsif k='stok' then
     select coalesce(jsonb_agg(jsonb_build_object('SKU',pr.sku,'Produk',pr.name,'Kategori',c.name,'Stok',case when coalesce((to_jsonb(pr)->>'unlimited')::boolean,false) then to_jsonb('Unlimited'::text) else to_jsonb(st.qty::float8) end,'Satuan',pr.base_unit,'Minimum',pr.min_stock::float8,
-      'Terjual',coalesce((select -sum(qty) from app.stock_movements m where m.product_id=pr.id and m.type in ('penjualan','pembatalan') and app.day(m.created_at) between d1 and d2),0)::float8)
+      'Terjual',coalesce((select sum((i.qty-i.returned_qty)*i.factor) from app.sale_items i join app.sales s on s.id=i.sale_id where i.product_id=pr.id and not s.void and app.day(s.created_at) between d1 and d2),0)::float8)
       || case when p.role='owner' then jsonb_build_object('Nilai Persediaan',case when coalesce((to_jsonb(pr)->>'unlimited')::boolean,false) then 0 else round(greatest(st.qty,0)*pc.avg_cost) end) else '{}'::jsonb end order by pr.name),'[]') into rows
     from app.products pr left join app.categories c on c.id=pr.category_id join app.product_stock st on st.product_id=pr.id join app.product_costs pc on pc.product_id=pr.id where not coalesce((to_jsonb(pr)->>'archived')::boolean,false);
     summ := jsonb_build_object('Jumlah SKU',jsonb_array_length(rows));
@@ -149,7 +149,8 @@ begin
 end $$;
 
 create or replace function public.api_read(action text, payload jsonb default '{}')
-returns jsonb language plpgsql stable security definer set search_path = app, public as $$
+returns jsonb language plpgsql stable security definer set search_path = app, public set jit = off as $$
+-- jit off: kompilasi JIT menambah >1 detik pada kueri dashboard yang sebenarnya hanya puluhan milidetik
 declare p app.profiles; mgr boolean; d jsonb := coalesce(payload,'{}'); d1 date; d2 date;
 begin
   if auth.uid() is null then raise exception 'AUTH: Belum masuk'; end if;
@@ -189,6 +190,10 @@ begin
       return (select coalesce(jsonb_agg(jsonb_build_object('id',id,'number',number,'created_at',created_at,'total',total,'paid',paid,'due',total-paid) order by created_at desc),'[]') from app.purchases where supplier_id=(d->>'id')::uuid);
     end if;
     return (select coalesce(jsonb_agg(app.sale_row(s) order by s.created_at desc),'[]') from app.sales s where s.customer_id=(d->>'id')::uuid and (mgr or s.cashier_id=p.id));
+  end if;
+  if action='review_status' then -- perangkat membersihkan antrean yang sudah diputuskan Owner
+    return (select coalesce(jsonb_object_agg(id,status),'{}') from app.sync_reviews
+      where user_id=p.id and id in (select value::uuid from jsonb_array_elements_text(d->'ids')));
   end if;
   if action='report' then
     if not mgr then raise exception 'AKSES: Ditolak'; end if; return app.r_report(p,d);

@@ -57,6 +57,7 @@ export function useData<T = any>(action: string | null, payload: object = {}, fr
     const stamp = sessionStamp();
     try {
       const data = await (await backend()).read(action, payload);
+      if (stamp !== sessionStamp()) return; // sudah keluar: jawaban terlambat tidak boleh mengisi cache lagi
       touchOnline();
       const changed = JSON.stringify(data) !== JSON.stringify(hit?.data);
       const value = changed ? data : hit!.data;
@@ -80,15 +81,24 @@ export function useData<T = any>(action: string | null, payload: object = {}, fr
   return { ...current, reload: () => load(true) };
 }
 
+// Permintaan yang putus di tengah jalan bisa saja sudah diterima server. Bila diulang dengan isi sama,
+// req_id lama dipakai lagi sehingga server tidak mencatatnya dua kali.
+const unsure = new Map<string, { id: string; at: number }>();
+
 /** Tulis yang harus online (selain penjualan). Mengembalikan jawaban server. */
-export async function write(action: string, payload: object, reqId: string = crypto.randomUUID()) {
+export async function write(action: string, payload: object) {
+  const key = currentUser + action + JSON.stringify(payload);
+  const prior = unsure.get(key);
+  const reqId = prior && Date.now() - prior.at < 600_000 ? prior.id : crypto.randomUUID();
   try {
     const res = await (await backend()).write(action, payload, reqId);
+    unsure.delete(key);
     touchOnline();
     invalidate();
     return res;
   } catch (e: any) {
-    if (e instanceof ApiError && e.network) { setStatus({ online: false }); throw new Error('Tindakan ini membutuhkan koneksi internet'); }
+    if (e instanceof ApiError && e.network) { unsure.set(key, { id: reqId, at: Date.now() }); setStatus({ online: false }); throw new Error('Koneksi terputus. Tindakan ini membutuhkan internet; aman untuk dicoba lagi.'); }
+    unsure.delete(key);
     throw new Error(cleanError(e.message));
   }
 }
@@ -118,6 +128,22 @@ export async function queueSale(payload: SaleInput, receipt: Receipt) {
   sync();
 }
 
+/** Transaksi "Perlu Ditinjau" dihapus dari perangkat setelah Owner memprosesnya. */
+async function settleReviews(user: string) {
+  const held = await local.outbox.where('userId').equals(user).filter((x) => x.status === 'review').toArray();
+  if (!held.length || !navigator.onLine) return false;
+  try {
+    const state = await (await backend()).read('review_status', { ids: held.map((x) => x.id) });
+    const done = held.filter((x) => state[x.id] && state[x.id] !== 'open');
+    for (const x of done) {
+      await local.outbox.delete(x.seq!);
+      const ok = state[x.id] === 'accepted';
+      window.dispatchEvent(new CustomEvent('toast', { detail: { text: `${x.receipt.number} ${ok ? 'diproses' : 'diabaikan'} oleh Owner`, type: ok ? 'ok' : 'warn', id: Math.random() } }));
+    }
+    return done.length > 0;
+  } catch { return false; /* dicoba lagi pada putaran berikutnya */ }
+}
+
 let running: Promise<void> | null = null;
 export function sync(): Promise<void> {
   if (!currentUser) return Promise.resolve();
@@ -125,6 +151,7 @@ export function sync(): Promise<void> {
     const user = currentUser;
     let sent = 0;
     try {
+      if (await settleReviews(user)) { await countQueue(); invalidate(); }
       const items = await local.outbox.where('userId').equals(user).filter((x) => x.status === 'pending').sortBy('seq');
       if (!items.length) return;
       setStatus({ syncing: true });
@@ -159,6 +186,11 @@ export function sync(): Promise<void> {
   })());
 }
 
+// Server sempat tak terjangkau padahal perangkat terhubung: cek lagi tiap 5 detik agar tombol segera aktif kembali.
+setInterval(async () => {
+  if (status.online || !navigator.onLine || !currentUser || document.visibilityState !== 'visible') return;
+  try { await (await backend()).read('review_status', { ids: [] }); touchOnline(); sync().then(invalidate); } catch { /* masih terputus */ }
+}, 5000);
 window.addEventListener('online', () => { setStatus({ online: true }); sync().then(invalidate); });
 window.addEventListener('offline', () => setStatus({ online: false }));
 setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 15000);

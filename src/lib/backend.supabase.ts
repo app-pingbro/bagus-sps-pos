@@ -13,7 +13,7 @@ export function create(url: string, key: string): Backend {
         if ((status === 401 || status === 403) && navigator.onLine && !(await sb.auth.getSession()).data.session) expireSession(stamp);
         // tanpa status / 5xx / 401 = gangguan jaringan atau sesi: antrean dicoba lagi, bukan ditandai gagal
         const retry = !status || status >= 500 || status === 401 || status === 429 || /abort|fetch|network/i.test(error.message);
-        throw new ApiError(error.message, retry);
+        throw new ApiError(/abort|fetch|network/i.test(error.message) ? 'Tidak dapat terhubung ke server. Periksa koneksi internet.' : error.message, retry);
       }
       return data;
     } catch (e: any) {
@@ -25,7 +25,7 @@ export function create(url: string, key: string): Backend {
     demo: false,
     async signIn(email, password) {
       const { data, error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) throw new ApiError(error.message.includes('Invalid') ? 'Email atau kata sandi salah' : error.message);
+      if (error) throw new ApiError(error.message.includes('Invalid') ? 'Email atau kata sandi salah' : /fetch|network/i.test(error.message) ? 'Tidak dapat terhubung ke server. Periksa koneksi internet.' : error.message);
       return { id: data.user.id, email };
     },
     async signOut() { await sb.auth.signOut({ scope: 'local' }); },

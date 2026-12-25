@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -398,6 +398,39 @@ await t('mitra: hapus bila bersih, arsip bila berriwayat, transaksi utuh', async
   const after = (await read('partners')).suppliers;
   assert.ok(after.every((x) => x.archived));
   assert.equal((await read('stock')).suppliers.length, 0);
+});
+
+await t('QA: audit tidak bisa dipalsukan, metode harus cocok akun', async () => {
+  await as('cashier');
+  await assert.rejects(write('session', { event: 'pembatalan' }), /tidak dikenal/);
+  await assert.rejects(write('sale', sale('WB-WMX-1K', 1, 105000, 105000, { payments: [{ method: 'tunai', account_id: bank, amount: 105000 }] })), /tidak sesuai/);
+});
+
+await t('QA: pengajuan retur yang sama tidak menumpuk', async () => {
+  await as('cashier'); const s = sale('WB-WMX-1K', 2, 105000, 210000); await write('sale', s);
+  const d = await read('sale', { id: s.id }); const req = { sale_id: s.id, mode: 'uang', account_id: cash, reason: 'x', lines: [{ item_id: d.items[0].id, qty: 1, restock: true }] };
+  assert.equal((await write('return', req)).approval_id, (await write('return', req)).approval_id);
+});
+
+await t('QA: perangkat bisa mengetahui hasil tinjauan sinkron miliknya saja', async () => {
+  await as('cashier'); const s = sale('WB-WMX-1K', 1, 105000, 105000);
+  await write('review', { sale: s, reason: 'uji' });
+  assert.deepEqual(await read('review_status', { ids: [s.id] }), { [s.id]: 'open' });
+  await as('admin'); assert.deepEqual(await read('review_status', { ids: [s.id] }), {});
+  await as('owner'); await write('resolve_review', { id: s.id, accept: false });
+  await as('cashier'); assert.deepEqual(await read('review_status', { ids: [s.id] }), { [s.id]: 'ignored' });
+});
+
+await t('QA: produk terjual & terlaris sudah dikurangi retur', async () => {
+  await as('owner');
+  const sold = async () => (await read('report', { kind: 'stok' })).rows.find((r) => r.SKU === 'PLS-MGT-1K').Terjual;
+  const top = async () => (await read('dashboard')).top.reduce((a, x) => a + Number(x.total), 0);
+  const s0 = await sold(), t0 = await top();
+  const s = sale('PLS-MGT-1K', 3, 112000, 336000); await write('sale', s);
+  const d = await read('sale', { id: s.id });
+  await write('return', { sale_id: s.id, mode: 'uang', account_id: cash, reason: 'x', lines: [{ item_id: d.items[0].id, qty: 1, restock: false }] });
+  assert.equal(await sold() - s0, 2 * Number(prod('PLS-MGT-1K').units[0].factor));
+  assert.ok(await top() - t0 <= 224000);
 });
 
 console.log(pass, 'uji lulus');
