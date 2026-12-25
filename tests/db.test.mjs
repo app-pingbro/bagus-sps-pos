@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -336,6 +336,31 @@ await t('sembunyikan tetap dihitung di stok; hapus berriwayat keluar dari ringka
   assert.equal(r.archived, 1); assert.equal((await read('stock_summary')).units, a.units - 20);
   assert.ok((await read('report', { kind: 'stok' })).rows.every((x) => x.SKU !== 'IMP-1'));
   assert.equal(await exp('IMP-1'), undefined);
+});
+
+await t('stok unlimited: terjual tercatat tapi stok tetap; dimatikan kembali berkurang', async () => {
+  const save = (p, o) => group({ group_id: p?.group_id, name: 'Jasa Afdruk', variants: [{ id: p?.id, variant: 'A3', sku: 'JS-A3', price_retail: 20000, price_wholesale: 0, cost: 5000, stock: 0, ...o }] });
+  await as('owner'); const sum = await read('stock_summary');
+  await save(null, { unlimited: true });
+  let p = (await list()).find((x) => x.sku === 'JS-A3'); assert.equal(p.unlimited, true);
+  await as('owner'); const sum2 = await read('stock_summary');
+  assert.deepEqual([sum2.units, sum2.out, sum2.low, sum2.value, sum2.products], [sum.units, sum.out, sum.low, sum.value, sum.products + 1]);
+  assert.ok(!(await read('pos')).notifications.some((n) => n.body.includes('Jasa Afdruk')));
+  assert.equal((await read('report', { kind: 'stok' })).rows.find((r) => r.SKU === 'JS-A3').Stok, 'Unlimited');
+  assert.equal((await exp('JS-A3')).stock, null);
+  const sell = async () => { await as('cashier'); pos = await read('pos'); const s = sale('JS-A3', 3, 20000, 60000); await write('sale', s); return s; };
+  const a = await sell(); assert.equal(await stock('JS-A3'), 0);
+  await as('owner'); assert.equal((await read('report', { kind: 'stok' })).rows.find((r) => r.SKU === 'JS-A3').Terjual, 3);
+  // matikan unlimited: retur/batal penjualan lama tidak boleh menambah stok
+  await save(p, { unlimited: false });
+  await as('owner'); await write('void', { sale_id: a.id, reason: 'uji', account_id: cash });
+  assert.equal(await stock('JS-A3'), 0);
+  await as('owner'); await write('stock', { kind: 'masuk', product_id: p.id, qty: 10, note: 'isi' });
+  const b = await sell(); assert.equal(await stock('JS-A3'), 7);
+  // dijual saat terbatas lalu dijadikan unlimited: batal tetap mengembalikan stok
+  await save(p, { unlimited: true });
+  await as('owner'); await write('void', { sale_id: b.id, reason: 'uji', account_id: cash });
+  assert.equal(await stock('JS-A3'), 10);
 });
 
 console.log(pass, 'uji lulus');

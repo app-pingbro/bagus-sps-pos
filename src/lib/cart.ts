@@ -25,6 +25,6 @@ export function approvalReasons(lines: CartLine[], discount: number, paid: numbe
 export function stockShort(lines: CartLine[], products: Product[]) {
   const need = new Map<string, number>();
   lines.forEach((l) => { const f = unitOf(products, l.unit_id); if (f) need.set(f.p.id, (need.get(f.p.id) ?? 0) + l.qty * f.u.factor); });
-  return [...need].map(([id, n]) => ({ p: products.find((x) => x.id === id)!, after: Number(products.find((x) => x.id === id)!.stock) - n })).filter((x) => x.after < 0);
+  return [...need].map(([id, n]) => ({ p: products.find((x) => x.id === id)!, after: Number(products.find((x) => x.id === id)!.stock) - n })).filter((x) => !x.p.unlimited && x.after < 0);
 }
 export const defaultPriceType = (c?: Customer | null) => c?.price_type ?? 'eceran';

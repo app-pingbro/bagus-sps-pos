@@ -28,7 +28,7 @@ begin
       n := n || jsonb_build_object('kind','sinkron','title','Transaksi perlu ditinjau','body',(select count(*) from app.sync_reviews where status='open')||' transaksi ditolak saat sinkron','link','/persetujuan'); end if;
   end if;
   for r in select pr.name, st.qty, pr.base_unit, pr.min_stock from app.products pr join app.product_stock st on st.product_id=pr.id
-           where pr.active and st.qty <= pr.min_stock order by st.qty limit 30 loop
+           where pr.active and st.qty <= pr.min_stock and not coalesce((to_jsonb(pr)->>'unlimited')::boolean,false) order by st.qty limit 30 loop
     n := n || jsonb_build_object('kind','stok','title',case when r.qty<=0 then 'Stok habis' else 'Stok menipis' end,'body',r.name||': '||r.qty::float8||' '||r.base_unit,'link',case when mgr then '/stok' else '/kasir' end);
   end loop;
   for r in select s.number, s.total-s.returned-s.paid due from app.sales s
@@ -51,7 +51,7 @@ create or replace function app.r_pos(p app.profiles) returns jsonb language sql 
     -- sengaja TANPA harga modal
     'products', (select coalesce(jsonb_agg(jsonb_build_object('id',pr.id,'sku',pr.sku,'barcode',pr.barcode,'name',pr.name,'category_id',pr.category_id,
         'description',pr.description,'base_unit',pr.base_unit,'min_stock',pr.min_stock,'image_path',pr.image_path,'active',pr.active,
-        'group_id',to_jsonb(pr)->'group_id','variant_name',to_jsonb(pr)->'variant_name','archived',coalesce((to_jsonb(pr)->>'archived')::boolean,false),
+        'group_id',to_jsonb(pr)->'group_id','variant_name',to_jsonb(pr)->'variant_name','unlimited',coalesce((to_jsonb(pr)->>'unlimited')::boolean,false),'archived',coalesce((to_jsonb(pr)->>'archived')::boolean,false),
         'stock',coalesce((select qty from app.product_stock where product_id=pr.id),0),
         'units',(select coalesce(jsonb_agg(jsonb_build_object('id',u.id,'name',u.name,'factor',u.factor,'price_retail',u.price_retail,'price_wholesale',u.price_wholesale) order by u.sort),'[]')
                  from app.product_units u where u.product_id=pr.id and u.active)) order by pr.name),'[]') from app.products pr),
@@ -95,7 +95,7 @@ begin
       from generate_series(date_trunc('month',d2::timestamp)-interval '5 month', date_trunc('month',d2::timestamp), interval '1 month') g),
     'top',(select coalesce(jsonb_agg(x),'[]') from (select i.name, sum(i.line_total) total, sum((i.qty-i.returned_qty)*i.factor)::float8 qty from app.sale_items i join app.sales s on s.id=i.sale_id
         where not s.void and app.day(s.created_at) between d1 and d2 group by i.name order by 2 desc limit 5) x),
-    'low',(select coalesce(jsonb_agg(x),'[]') from (select pr.name, st.qty::float8 qty, pr.base_unit unit from app.products pr join app.product_stock st on st.product_id=pr.id where pr.active and st.qty<=pr.min_stock order by st.qty limit 6) x),
+    'low',(select coalesce(jsonb_agg(x),'[]') from (select pr.name, st.qty::float8 qty, pr.base_unit unit from app.products pr join app.product_stock st on st.product_id=pr.id where pr.active and st.qty<=pr.min_stock and not coalesce((to_jsonb(pr)->>'unlimited')::boolean,false) order by st.qty limit 6) x),
     'methods',(select coalesce(jsonb_agg(x),'[]') from (select method, sum(amount) total from app.sale_payments sp where app.day(sp.created_at) between d1 and d2 and not exists(select 1 from app.sales s where s.id=sp.sale_id and s.void) group by method) x),
     'expenses',(select coalesce(jsonb_agg(x),'[]') from (select note, -amount amount, created_at from app.cash_entries where type='expense' order by created_at desc limit 5) x),
     'audit',(select to_jsonb(a) || jsonb_build_object('by',(select full_name from app.profiles where id=a.user_id)) from app.cash_audits a order by created_at desc limit 1),
@@ -118,9 +118,9 @@ begin
       into summ from app.sales where not void and app.day(created_at) between d1 and d2;
     if prof then summ := summ || jsonb_build_object('Keuntungan Kotor',app.gross(d1,d2)); end if;
   elsif k='stok' then
-    select coalesce(jsonb_agg(jsonb_build_object('SKU',pr.sku,'Produk',pr.name,'Kategori',c.name,'Stok',st.qty::float8,'Satuan',pr.base_unit,'Minimum',pr.min_stock::float8,
+    select coalesce(jsonb_agg(jsonb_build_object('SKU',pr.sku,'Produk',pr.name,'Kategori',c.name,'Stok',case when coalesce((to_jsonb(pr)->>'unlimited')::boolean,false) then to_jsonb('Unlimited'::text) else to_jsonb(st.qty::float8) end,'Satuan',pr.base_unit,'Minimum',pr.min_stock::float8,
       'Terjual',coalesce((select -sum(qty) from app.stock_movements m where m.product_id=pr.id and m.type in ('penjualan','pembatalan') and app.day(m.created_at) between d1 and d2),0)::float8)
-      || case when p.role='owner' then jsonb_build_object('Nilai Persediaan',round(greatest(st.qty,0)*pc.avg_cost)) else '{}'::jsonb end order by pr.name),'[]') into rows
+      || case when p.role='owner' then jsonb_build_object('Nilai Persediaan',case when coalesce((to_jsonb(pr)->>'unlimited')::boolean,false) then 0 else round(greatest(st.qty,0)*pc.avg_cost) end) else '{}'::jsonb end order by pr.name),'[]') into rows
     from app.products pr left join app.categories c on c.id=pr.category_id join app.product_stock st on st.product_id=pr.id join app.product_costs pc on pc.product_id=pr.id where not coalesce((to_jsonb(pr)->>'archived')::boolean,false);
     summ := jsonb_build_object('Jumlah SKU',jsonb_array_length(rows));
     if p.role='owner' then summ := summ || jsonb_build_object('Nilai Persediaan',(select coalesce(sum((x->>'Nilai Persediaan')::numeric),0) from jsonb_array_elements(rows) x)); end if;
@@ -201,7 +201,7 @@ begin
       'costs',(select coalesce(jsonb_object_agg(product_id,avg_cost),'{}') from app.product_costs),
       'purchases',(select coalesce(jsonb_agg(x),'[]') from (select b.id,b.number,b.date,b.total,b.paid,b.total-b.paid due,s.name supplier,b.proof_path from app.purchases b join app.suppliers s on s.id=b.supplier_id order by b.created_at desc limit 200) x),
       'suppliers',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name) order by name),'[]') from app.suppliers),
-      'movements',(select coalesce(jsonb_agg(x),'[]') from (select m.id,pr.name,m.qty,app.pcs_size(pr) size,m.type,m.note,m.created_at from app.stock_movements m join app.products pr on pr.id=m.product_id order by m.id desc limit 200) x));
+      'movements',(select coalesce(jsonb_agg(x),'[]') from (select m.id,pr.name,m.qty,app.pcs_size(pr) size,coalesce((to_jsonb(m)->>'skip_stock')::boolean,false) skip,m.type,m.note,m.created_at from app.stock_movements m join app.products pr on pr.id=m.product_id order by m.id desc limit 200) x));
     when 'finance' then return jsonb_build_object(
       'accounts',app.balances(),
       'entries',(select coalesce(jsonb_agg(x),'[]') from (select e.id,a.name account,e.amount,e.type,e.note,e.created_at,e.proof_path from app.cash_entries e join app.accounts a on a.id=e.account_id where app.day(e.created_at) between d1 and d2 order by e.created_at desc limit 300) x),

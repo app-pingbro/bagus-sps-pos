@@ -219,13 +219,16 @@ i.y{background:var(--primary);border:1.5px solid #0A0A0A}i.m{background:var(--ma
 .import-opts{border:1px solid var(--border);border-radius:10px;display:flex;flex-wrap:wrap;gap:4px 16px;padding:8px 12px}.import-opts legend{font-size:12px;color:var(--muted);padding:0 4px}
 @media (max-width:700px){.excel-actions{justify-content:stretch}.excel-actions .btn{flex:1 1 140px;justify-content:center}}
 .variant{position:relative;border:1px solid var(--border);border-radius:10px;padding:8px 12px 12px;margin:0;min-width:0}.variant legend{font-weight:600;font-size:12px;color:var(--muted);padding:0 4px}
-.variant-del{position:absolute;right:8px;top:-4px;background:var(--surface,#fff)}
 .variant-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding-top:4px}.variant-grid input{width:100%;min-width:0}
 .variant-list{display:flex;flex-direction:column;gap:8px}.variant-option{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px;padding:8px 14px;border:1px solid var(--border);border-radius:10px;background:none;color:inherit;font:inherit;text-align:left}
 .variant-option:hover{border-color:var(--primary);background:var(--subtle)}.variant-option .right{text-align:right;align-items:flex-end}
 .product-table th,.product-table td{padding-left:10px;padding-right:10px}.product-table td:last-child{white-space:nowrap}
 @media (max-width:900px){.variant-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){.product-table .two-line{align-items:flex-end}.product-table .act{width:44px;height:44px}}
+.product-form{display:flex;flex-direction:column;gap:12px}
+.checked{min-width:0}.checked input{width:100%;min-width:0}.checked.invalid input,.checked.invalid select{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger)}.field-error{display:block;color:var(--danger);font-size:12px;margin-top:4px}
+.form-problems{position:sticky;top:-16px;z-index:2}.form-problems ul{margin:4px 0 0;padding-left:18px}
+.variant-foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px}.btn.unlimited.on{background:#303943;border-color:#303943;color:#FFD600}.btn.red{color:var(--danger)}
 @media (max-width:1100px){
 .sales-table thead{display:none}.sales-table table,.sales-table tbody{display:block}.sales-table tbody tr{display:block;padding:10px 0;border-bottom:1px solid var(--border)}
 .sales-table td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;padding:3px 14px;text-align:right;width:auto}

@@ -31,7 +31,7 @@ export function ConfirmModal({ op, product, onClose }: Confirm & { onClose: () =
   const siblings = product.group_id ? pos.products.filter((x) => x.group_id === product.group_id && !x.archived) : [product];
   const [all, setAll] = useState(false);
   const targets = all ? siblings : [product];
-  const left = targets.reduce((s, x) => s + Math.max(toPcs(x.stock, pcsSize(x)), 0), 0);
+  const left = targets.reduce((s, x) => s + (x.unlimited ? 0 : Math.max(toPcs(x.stock, pcsSize(x)), 0)), 0);
   const del = op === 'delete';
   return (
     <Modal title={del ? 'Hapus Produk' : 'Sembunyikan Produk'} sub={all ? groupName(product) : product.name} onClose={onClose}

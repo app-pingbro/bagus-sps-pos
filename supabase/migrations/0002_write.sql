@@ -259,6 +259,7 @@ begin
     on conflict(id) do update set name=excluded.name,factor=excluded.factor,price_retail=excluded.price_retail,price_wholesale=excluded.price_wholesale,sort=excluded.sort,active=true;
   end loop;
   update app.product_units set active=false where product_id=pid and not (id=any(keep));
+  if d ? 'unlimited' then update app.products set unlimited=coalesce((d->>'unlimited')::boolean,false) where id=pid; end if;
   -- modal awal & stok awal hanya saat produk baru
   if isnew then
     insert into app.product_costs values(pid, coalesce((d->>'cost')::numeric,0));

@@ -97,7 +97,8 @@ export default function Pos() {
           {cards.slice(0, 120).map(({ p, variants }) => {
             const all = variants ?? [p], u = p.units[0];
             const n = all.reduce((sum, x) => sum + inCart(x.id), 0), stock = Number(p.stock);
-            const state = all.every((x) => Number(x.stock) <= 0) ? 'out' : all.some((x) => Number(x.stock) <= x.min_stock) ? 'low' : '';
+            const limited = all.filter((x) => !x.unlimited), endless = limited.length < all.length;
+            const state = !endless && limited.every((x) => Number(x.stock) <= 0) ? 'out' : limited.some((x) => Number(x.stock) <= x.min_stock) ? 'low' : '';
             const prices = all.map((x) => (x.units[0] ? priceOf(x.units[0], cart.type) : 0));
             const name = variants ? groupName(p) : p.name;
             return (
@@ -107,7 +108,7 @@ export default function Pos() {
                   {state && <span className={`badge ${state === 'out' ? 'red' : 'amber'} tag`}>{state === 'out' ? 'Stok habis' : 'Stok menipis'}</span>}</div>
                 <b>{name}</b><span className="mono small muted">{variants ? `${variants.length} varian` : p.sku}</span>
                 <div className="price mono">{!u ? '—' : variants && Math.min(...prices) !== Math.max(...prices) ? `Mulai ${rp(Math.min(...prices))}` : rp(prices[0])}</div>
-                <span className="mono small stock">Stok: {variants ? `${qty(variants.reduce((sum, x) => sum + Math.max(toPcs(x.stock, pcsSize(x)), 0), 0))} pcs` : u ? amountOf(stock / u.factor, u.name) : qty(stock)}</span>
+                <span className="mono small stock">Stok: {endless ? 'Tak terbatas' : variants ? `${qty(variants.reduce((sum, x) => sum + Math.max(toPcs(x.stock, pcsSize(x)), 0), 0))} pcs` : u ? amountOf(stock / u.factor, u.name) : qty(stock)}</span>
               </button>);
           })}
         </div>

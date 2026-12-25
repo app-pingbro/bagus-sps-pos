@@ -108,7 +108,7 @@ export async function queueSale(payload: SaleInput, receipt: Receipt) {
   if (hit) {
     const next: Pos = { ...hit, products: hit.products.map((p) => {
       const used = payload.items.reduce((s, i) => { const u = p.units.find((x) => x.id === i.unit_id); return u ? s + i.qty * u.factor : s; }, 0);
-      return used ? { ...p, stock: Number(p.stock) - used } : p;
+      return used && !p.unlimited ? { ...p, stock: Number(p.stock) - used } : p;
     }) };
     memory.set(key, { data: next, at: Date.now() });
     await setKv(key, next);

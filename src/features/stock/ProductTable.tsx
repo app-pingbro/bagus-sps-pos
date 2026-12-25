@@ -31,15 +31,15 @@ export function ProductTable({ q, costs, blocked, online, onEdit }: Props) {
           <span className="mono small">{p.sku}</span>,
           <span className="two-line"><b>{groupName(p)}</b>{p.variant_name && <small>Varian: {p.variant_name}</small>}</span>,
           catName(p.category_id),
-          <span className="mono">{pcs(p.stock, pcsSize(p))}</span>,
-          <span className="mono muted">{pcs(p.min_stock, pcsSize(p))}</span>,
+          p.unlimited ? <Badge value="Unlimited" tone="cyan" /> : <span className="mono">{pcs(p.stock, pcsSize(p))}</span>,
+          <span className="mono muted">{p.unlimited ? '—' : pcs(p.min_stock, pcsSize(p))}</span>,
           <span className="mono">{costs ? rp(Number(costs[p.id] ?? 0) * pcsSize(p)) : '…'}</span>,
           <span className="mono">{p.units[0] ? rp(p.units[0].price_retail) : '—'}</span>,
-          p.archived ? <Badge value="Arsip" /> : !p.active ? <Badge value="Disembunyikan" /> : Number(p.stock) <= 0 ? <Badge value="Habis" tone="red" /> : Number(p.stock) <= p.min_stock ? <Badge value="Menipis" tone="amber" /> : <Badge value="Aman" tone="green" />,
+          p.archived ? <Badge value="Arsip" /> : !p.active ? <Badge value="Disembunyikan" /> : p.unlimited ? <Badge value="Aman" tone="green" /> : Number(p.stock) <= 0 ? <Badge value="Habis" tone="red" /> : Number(p.stock) <= p.min_stock ? <Badge value="Menipis" tone="amber" /> : <Badge value="Aman" tone="green" />,
           // klik di kolom aksi tidak boleh ikut membuka baris
           <span className="acts" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
             {p.archived ? act('Pulihkan', p, RotateCcw, () => state('restore', p)) : <>
-              {act('Atur Stok', p, ArrowUpDown, () => setAdjust(p), 'blue', blocked)}
+              {!p.unlimited && act('Atur Stok', p, ArrowUpDown, () => setAdjust(p), 'blue', blocked)}
               {act('Edit Produk', p, Pencil, () => onEdit(p))}
               {p.active ? act('Sembunyikan Produk', p, EyeOff, () => setConfirm({ op: 'hide', product: p }), 'orange') : act('Tampilkan di Kasir', p, Eye, () => state('show', p))}
               {act('Hapus Produk', p, Trash2, () => setConfirm({ op: 'delete', product: p }), 'red')}

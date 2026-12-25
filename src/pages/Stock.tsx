@@ -52,7 +52,7 @@ export default function Stock() {
       </>}
       {tab === 'Opname & Penyesuaian' && <Adjust blocked={!online || pending > 0} />}
       {tab === 'Pergerakan' && <div className="card"><Table loading={!data} head={['Waktu', 'Produk', 'Jenis', 'Jumlah', 'Catatan']}
-        rows={(data?.movements ?? []).map((m: any) => ({ key: String(m.id), cells: [fDateTime(m.created_at), m.name, m.type, <b className="mono">{m.qty > 0 ? '+' : ''}{pcs(m.qty, Number(m.size || 1))}</b>, m.note] }))} /></div>}
+        rows={(data?.movements ?? []).map((m: any) => ({ key: String(m.id), cells: [fDateTime(m.created_at), m.name, m.type, <b className="mono">{m.qty > 0 ? '+' : ''}{pcs(m.qty, Number(m.size || 1))}{m.skip && <small className="muted"> (unlimited)</small>}</b>, m.note] }))} /></div>}
       {tab === 'Kategori' && <div className="card pad"><div className="row"><input className="input" placeholder="Kategori baru" aria-label="Kategori baru" value={cat} onChange={(e) => setCat(e.target.value)} />
         <Action disabled={!cat.trim()} run={async () => { await write('category', { name: cat }); setCat(''); toast('Kategori disimpan'); }}>Tambah</Action></div>
         {pos.categories.map((c) => <div className="sum" key={c.id}><span>{c.name}</span><span className="muted">{pos.products.filter((p) => !p.archived && p.category_id === c.id).length} produk</span></div>)}</div>}
@@ -107,7 +107,7 @@ function PayDebt({ bill, onClose }: { bill: any; onClose: () => void }) {
 
 function Adjust({ blocked }: { blocked: boolean }) {
   const { pos } = usePos();
-  const products = pos.products.filter((p) => p.active);
+  const products = pos.products.filter((p) => p.active && !p.unlimited);
   const [kind, setKind] = useState('penyesuaian');
   const [pid, setPid] = useState(products[0]?.id ?? '');
   const [amount, setAmount] = useState('');

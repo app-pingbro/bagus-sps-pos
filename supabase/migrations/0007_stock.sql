@@ -8,11 +8,11 @@ $$;
 
 create or replace function app.r_stock_summary() returns jsonb language sql stable as $$
   select jsonb_build_object(
-    'units', coalesce(round(sum(greatest(st.qty,0)/app.pcs_size(pr)),2),0)::float8,
+    'units', coalesce(round(sum(greatest(st.qty,0)/app.pcs_size(pr)) filter (where not coalesce((to_jsonb(pr)->>'unlimited')::boolean,false)),2),0)::float8,
     'products', count(*),
-    'low', count(*) filter (where st.qty>0 and st.qty<=pr.min_stock),
-    'out', count(*) filter (where coalesce(st.qty,0)<=0),
-    'value', coalesce(round(sum(greatest(st.qty,0)*c.avg_cost)),0)::bigint)
+    'low', count(*) filter (where not coalesce((to_jsonb(pr)->>'unlimited')::boolean,false) and st.qty>0 and st.qty<=pr.min_stock),
+    'out', count(*) filter (where not coalesce((to_jsonb(pr)->>'unlimited')::boolean,false) and coalesce(st.qty,0)<=0),
+    'value', coalesce(round(sum(greatest(st.qty,0)*c.avg_cost) filter (where not coalesce((to_jsonb(pr)->>'unlimited')::boolean,false))),0)::bigint)
   from app.products pr
   left join app.product_stock st on st.product_id=pr.id
   left join app.product_costs c on c.product_id=pr.id
@@ -22,7 +22,7 @@ $$;
 create or replace function app.r_stock_export() returns jsonb language sql stable as $$
   select coalesce(jsonb_agg(jsonb_build_object('sku',pr.sku,'barcode',pr.barcode,'name',pr.name,'category',cat.name,'unit',u.name,
     'cost',round(coalesce(c.avg_cost,0)*app.pcs_size(pr),2)::float8,'retail',u.price_retail,'wholesale',u.price_wholesale,
-    'stock',round(coalesce(st.qty,0)/app.pcs_size(pr),2)::float8,'min',round(pr.min_stock/app.pcs_size(pr),2)::float8) order by pr.name),'[]')
+    'stock',case when not coalesce((to_jsonb(pr)->>'unlimited')::boolean,false) then round(coalesce(st.qty,0)/app.pcs_size(pr),2)::float8 end,'min',case when not coalesce((to_jsonb(pr)->>'unlimited')::boolean,false) then round(pr.min_stock/app.pcs_size(pr),2)::float8 end) order by pr.name),'[]')
   from app.products pr
   left join app.categories cat on cat.id=pr.category_id
   left join app.product_stock st on st.product_id=pr.id
@@ -74,7 +74,7 @@ begin
           'name',case when to_jsonb(pr)->>'variant_name' is not null then pr.name else coalesce(nullif(trim(r->>'name'),''),pr.name) end,
           'category_id',coalesce(cat,pr.category_id),
           'min_stock',case when v_min is null or v_min=round(pr.min_stock/size,2) then pr.min_stock else round(v_min*size,3) end));
-        if coalesce((d->>'sync_stock')::boolean,false) and v_stock is not null then
+        if coalesce((d->>'sync_stock')::boolean,false) and v_stock is not null and not coalesce((to_jsonb(pr)->>'unlimited')::boolean,false) then
           select qty into cur from app.product_stock where product_id=pr.id for update;
           if v_stock <> round(coalesce(cur,0)/size,2) then
             diff := round(v_stock*size - coalesce(cur,0),3);

@@ -74,6 +74,8 @@ begin
       payload := to_jsonb(pr) || payload || jsonb_build_object('units',units,
         'min_stock',case when (v->>'min')::numeric is null or (v->>'min')::numeric=round(pr.min_stock/size,2) then pr.min_stock else round((v->>'min')::numeric*size,3) end);
     end if;
+    payload := payload || jsonb_build_object('unlimited', not single and coalesce((v->>'unlimited')::boolean,
+      (select (to_jsonb(x)->>'unlimited')::boolean from app.products x where x.id=nullif(v->>'id','')::uuid), false));
     pid := (app.w_product(payload)->>'id')::uuid;
     update app.products set group_id=case when single then null else gid end, variant_name=case when single then null else vname end where id=pid;
   end loop;
