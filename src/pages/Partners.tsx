@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Pencil, Trash2, RotateCcw } from 'lucide-react';
 import { usePos } from '../App';
 import { useData, useStatus, write } from '../lib/store';
 import { Action, Badge, Field, LoadError, Modal, Table, Tabs, toast } from '../components/ui';
@@ -15,15 +15,28 @@ export default function Partners() {
   const [edit, setEdit] = useState<any>(null);
   const { data, loading, error, reload } = useData('partners');
   const type = tab === 'Supplier' ? 'supplier' : 'customer';
-  const list: any[] = ((tab === 'Supplier' ? data?.suppliers : data?.customers) ?? []).filter((x: any) => `${x.name} ${x.phone}`.toLowerCase().includes(q.toLowerCase()));
+  const [archived, setArchived] = useState(false);
+  const list: any[] = ((tab === 'Supplier' ? data?.suppliers : data?.customers) ?? []).filter((x: any) => !!x.archived === archived).filter((x: any) => `${x.name} ${x.phone}`.toLowerCase().includes(q.toLowerCase()));
+  const act = async (x: any, op: 'delete' | 'restore') => {
+    if (op === 'delete' && !window.confirm(`Hapus ${x.name}? Bila sudah punya transaksi, data diarsipkan agar riwayat tetap utuh.`)) return;
+    try {
+      const r = await write('partner_state', { id: x.id, type, op });
+      toast(op === 'restore' ? 'Data diaktifkan kembali' : r.archived ? 'Sudah punya transaksi: data diarsipkan' : 'Data dihapus'); reload();
+    } catch (e: any) { toast(e.message, 'error'); }
+  };
+  const icon = (label: string, Icon: typeof Pencil, run: () => void, tone = '') => <button type="button" className={`btn icon ghost ${tone}`} aria-label={label} title={label} disabled={!online}
+    onClick={(e) => { e.stopPropagation(); run(); }} onKeyDown={(e) => e.stopPropagation()}><Icon size={16} /></button>;
   return (
     <div className="stack">
       {mgr && <Tabs items={['Pelanggan', 'Supplier'] as const} value={tab} onChange={setTab} />}
       <div className="toolbar"><input className="input grow" placeholder="Cari nama atau WhatsApp…" aria-label="Cari" value={q} onChange={(e) => setQ(e.target.value)} />
+        {mgr && <label className="check"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Tampilkan arsip</label>}
         <button type="button" className="btn primary" disabled={!online} onClick={() => setEdit({ name: '', phone: '', address: '', email: '', price_type: 'eceran' })}><Plus size={18} /> Tambah {tab}</button></div>
       {!data && !loading ? <LoadError error={error} onRetry={reload} /> :
-        <div className="card"><Table loading={!data} head={['Nama', 'WhatsApp', ...(tab === 'Pelanggan' ? ['Tipe harga'] : ['Alamat']), tab === 'Pelanggan' ? 'Total pembelian' : 'Total belanja', tab === 'Pelanggan' ? 'Piutang' : 'Hutang']}
-          rows={list.map((x) => ({ key: x.id, onClick: () => setEdit(x), cells: [<b>{x.name}</b>, x.phone || '—', tab === 'Pelanggan' ? <Badge value={x.price_type} tone={x.price_type === 'grosir' ? 'cyan' : 'gray'} /> : x.address || '—', <span className="mono">{rp(x.total)}</span>, <b className="mono">{rp(x.due)}</b>] }))} /></div>}
+        <div className="card"><Table loading={!data} head={['Nama', 'WhatsApp', ...(tab === 'Pelanggan' ? ['Tipe harga'] : ['Alamat']), tab === 'Pelanggan' ? 'Total pembelian' : 'Total belanja', tab === 'Pelanggan' ? 'Piutang' : 'Hutang', ...(mgr ? ['Aksi'] : [])]}
+          rows={list.map((x) => ({ key: x.id, onClick: () => setEdit(x), cells: [<b>{x.name}</b>, x.phone || '—', tab === 'Pelanggan' ? <Badge value={x.price_type} tone={x.price_type === 'grosir' ? 'cyan' : 'gray'} /> : x.address || '—', <span className="mono">{rp(x.total)}</span>, <b className="mono">{rp(x.due)}</b>, ...(mgr ? [<span className="row-actions">{archived
+            ? icon(`Aktifkan ${x.name}`, RotateCcw, () => act(x, 'restore'))
+            : <>{icon(`Edit ${x.name}`, Pencil, () => setEdit(x))}{icon(`Hapus ${x.name}`, Trash2, () => act(x, 'delete'), 'danger')}</>}</span>] : [])] }))} /></div>}
       {edit && <PartnerModal type={type} value={edit} onClose={() => setEdit(null)} />}
     </div>
   );

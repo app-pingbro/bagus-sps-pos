@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -361,6 +361,43 @@ await t('stok unlimited: terjual tercatat tapi stok tetap; dimatikan kembali ber
   await save(p, { unlimited: true });
   await as('owner'); await write('void', { sale_id: b.id, reason: 'uji', account_id: cash });
   assert.equal(await stock('JS-A3'), 10);
+});
+
+await t('pengaturan struk hanya Owner; tersimpan dan terbaca semua peran', async () => {
+  await as('owner');
+  const st = (await read('pos')).settings;
+  const body = { ...st, logo: 'data:image/png;base64,AAAA', receipt: { title: 'NOTA', auto_print: true } };
+  for (const r of ['admin', 'cashier']) { await as(r); await assert.rejects(write('receipt_settings', body), /AKSES/); }
+  await as('owner'); await write('receipt_settings', body);
+  await assert.rejects(write('receipt_settings', { ...body, logo: 'https://x/y.png' }), /Logo/);
+  await as('cashier');
+  const now = (await read('pos')).settings;
+  assert.equal(now.receipt.title, 'NOTA'); assert.equal(now.logo, body.logo);
+  await as('owner'); await write('settings', now);
+  assert.equal((await read('pos')).settings.receipt.title, 'NOTA');
+});
+
+await t('mitra: hapus bila bersih, arsip bila berriwayat, transaksi utuh', async () => {
+  await as('owner');
+  const clean = (await write('partner', { type: 'customer', name: 'Tanpa Transaksi' })).id;
+  assert.equal((await write('partner_state', { id: clean, type: 'customer', op: 'delete' })).archived, false);
+  const used = (await write('partner', { type: 'customer', name: 'Punya Transaksi' })).id;
+  pos = await read('pos');
+  const p = pos.products.find((x) => !x.archived && !x.group_id && Number(x.stock) > 5 && x.units[0]);
+  const s = sale(p.sku, 1, p.units[0].price_retail, p.units[0].price_retail, { customer_id: used });
+  await write('sale', s);
+  await as('cashier'); await assert.rejects(write('partner_state', { id: used, type: 'customer', op: 'delete' }), /AKSES/);
+  await as('owner');
+  assert.equal((await write('partner_state', { id: used, type: 'customer', op: 'delete' })).archived, true);
+  assert.ok(!(await read('pos')).customers.some((c) => c.id === used));
+  assert.equal((await read('sale', { id: s.id })).customer, 'Punya Transaksi');
+  await write('partner_state', { id: used, type: 'customer', op: 'restore' });
+  assert.ok((await read('pos')).customers.some((c) => c.id === used));
+  const sup = (await read('partners')).suppliers;
+  for (const x of sup) await write('partner_state', { id: x.id, type: 'supplier', op: 'delete' });
+  const after = (await read('partners')).suppliers;
+  assert.ok(after.every((x) => x.archived));
+  assert.equal((await read('stock')).suppliers.length, 0);
 });
 
 console.log(pass, 'uji lulus');

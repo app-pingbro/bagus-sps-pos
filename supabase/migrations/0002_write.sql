@@ -394,6 +394,8 @@ begin
     when 'sale_approval' then return app.w_sale_approval(d);
     when 'partner' then
       if d->>'type'='supplier' then perform app.need('owner','admin'); end if; return app.w_partner(d);
+    when 'partner_state' then return app.w_partner_state(d);
+    when 'receipt_settings' then return app.w_receipt_settings(d);
     when 'void' then
       if p.role='owner' then return app.w_void(d); end if;
       if p.role='cashier' and not exists(select 1 from app.sales where id=(d->>'sale_id')::uuid and cashier_id=p.id) then raise exception 'AKSES: Bukan transaksi Anda'; end if;
@@ -437,7 +439,7 @@ begin
       update app.settings set store_name=d->>'store_name', tagline=d->>'tagline', address=d->>'address', phone=coalesce(d->>'phone',''), footer=d->>'footer',
         discount_limit_pct=(d->>'discount_limit_pct')::numeric, cashier_expense_limit=(d->>'cashier_expense_limit')::bigint,
         min_dp_pct=(d->>'min_dp_pct')::numeric, paper_mm=(d->>'paper_mm')::int where id=1;
-      perform app.log('pengaturan','Pengaturan diubah', jsonb_build_object('sebelum',to_jsonb(st),'sesudah',d)); return '{"ok":true}';
+      perform app.log('pengaturan','Pengaturan diubah', jsonb_build_object('sebelum',to_jsonb(st)-'logo','sesudah',d-'logo')); return '{"ok":true}';
     when 'account' then perform app.need('owner');
       if nullif(d->>'id','') is null then insert into app.accounts(name,type,sort) values(d->>'name',d->>'type',9);
       else update app.accounts set name=d->>'name' where id=(d->>'id')::uuid; end if;

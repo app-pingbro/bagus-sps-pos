@@ -77,7 +77,7 @@ export function Detail({ id, onClose, start = 'view' }: { id: string; onClose: (
             <button type="button" className="btn lg" onClick={() => setMode('struk')}><Printer size={18} /> Cetak / Bagikan Struk</button>
             <button type="button" className="btn lg icon" aria-label="Pilihan struk lainnya" aria-expanded={menu} onClick={() => setMenu(!menu)}><ChevronDown size={18} /></button>
             {menu && <div className="split-menu card">
-              {([['Lihat & Cetak Struk', () => setMode('struk')], ['Unduh Gambar', actions.png], ['Unduh PDF', actions.pdf], ['Bagikan WhatsApp', actions.wa]] as const).map(([label, run]) =>
+              {([['Lihat & Cetak Struk', () => setMode('struk')], ['Salin Gambar', actions.copy], ['Unduh Gambar', actions.png], ['Unduh PDF', actions.pdf], ['Bagikan WhatsApp', actions.wa]] as const).map(([label, run]) =>
                 <button type="button" key={label} onClick={() => { setMenu(false); run(); }}>{label}</button>)}
             </div>}
           </div>

@@ -55,7 +55,7 @@ create or replace function app.r_pos(p app.profiles) returns jsonb language sql 
         'stock',coalesce((select qty from app.product_stock where product_id=pr.id),0),
         'units',(select coalesce(jsonb_agg(jsonb_build_object('id',u.id,'name',u.name,'factor',u.factor,'price_retail',u.price_retail,'price_wholesale',u.price_wholesale) order by u.sort),'[]')
                  from app.product_units u where u.product_id=pr.id and u.active)) order by pr.name),'[]') from app.products pr),
-    'customers', (select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'phone',phone,'price_type',price_type) order by name),'[]') from app.customers),
+    'customers', (select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'phone',phone,'price_type',price_type) order by name),'[]') from app.customers c where not coalesce((to_jsonb(c)->>'archived')::boolean,false)),
     'accounts', (select jsonb_agg(jsonb_build_object('id',id,'name',name,'type',type) order by sort,name) from app.accounts where active),
     'expense_categories', (select jsonb_agg(jsonb_build_object('id',id,'name',name) order by name) from app.expense_categories),
     'notifications', app.notifications(p),
@@ -200,7 +200,7 @@ begin
     when 'stock' then return jsonb_build_object(
       'costs',(select coalesce(jsonb_object_agg(product_id,avg_cost),'{}') from app.product_costs),
       'purchases',(select coalesce(jsonb_agg(x),'[]') from (select b.id,b.number,b.date,b.total,b.paid,b.total-b.paid due,s.name supplier,b.proof_path from app.purchases b join app.suppliers s on s.id=b.supplier_id order by b.created_at desc limit 200) x),
-      'suppliers',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name) order by name),'[]') from app.suppliers),
+      'suppliers',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name) order by name),'[]') from app.suppliers s where not coalesce((to_jsonb(s)->>'archived')::boolean,false)),
       'movements',(select coalesce(jsonb_agg(x),'[]') from (select m.id,pr.name,m.qty,app.pcs_size(pr) size,coalesce((to_jsonb(m)->>'skip_stock')::boolean,false) skip,m.type,m.note,m.created_at from app.stock_movements m join app.products pr on pr.id=m.product_id order by m.id desc limit 200) x));
     when 'finance' then return jsonb_build_object(
       'accounts',app.balances(),

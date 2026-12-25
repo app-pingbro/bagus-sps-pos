@@ -1,6 +1,8 @@
 export type Role = 'owner' | 'admin' | 'cashier';
 export type Me = { id: string; name: string; email: string; role: Role; can_view_profit: boolean; dark: boolean };
-export type Settings = { store_name: string; tagline: string; address: string; phone: string; footer: string; discount_limit_pct: number; cashier_expense_limit: number; min_dp_pct: number; paper_mm: 58 | 80 };
+export type Settings = { store_name: string; tagline: string; address: string; phone: string; footer: string; discount_limit_pct: number; cashier_expense_limit: number; min_dp_pct: number; paper_mm: 58 | 80; logo?: string | null; receipt?: Partial<Template> };
+export type ShowKey = 'logo' | 'number' | 'date' | 'cashier' | 'customer' | 'subtotal' | 'discount' | 'total' | 'payment' | 'due';
+export type Template = { title: string; whatsapp: string; contact: string; extra: string; font: 'kecil' | 'sedang' | 'besar'; align: 'left' | 'center'; show: Record<ShowKey, boolean>; auto_print: boolean };
 export type Unit = { id: string; name: string; factor: number; price_retail: number; price_wholesale: number };
 export type Product = { id: string; sku: string; barcode: string | null; name: string; category_id: string | null; description: string; base_unit: string; min_stock: number; image_path: string | null; active: boolean; stock: number; units: Unit[]; group_id?: string | null; variant_name?: string | null; archived?: boolean; unlimited?: boolean };
 export type Customer = { id: string; name: string; phone: string; price_type: 'eceran' | 'grosir' };

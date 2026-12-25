@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { Fragment, useRef, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { usePos } from '../../App';
 import { write } from '../../lib/store';
 import { backend } from '../../lib/backend';
@@ -21,13 +21,13 @@ export function ProductForm({ product, costs, onClose }: { product: Product | nu
   const [removed, setRemoved] = useState<string[]>([]);
   const [tried, setTried] = useState(false);
   const form = useRef<HTMLDivElement>(null);
-  const [p, set] = useState<any>(() => product ? { ...product, name: product.group_id ? groupName(product) : product.name, category_id: product.category_id ?? '' } : { sku: '', barcode: '', name: '', category_id: '', description: '', base_unit: 'pcs', image_path: null, active: true, cost: null, opening_stock: null, units: [{ name: 'pcs', factor: 1, price_retail: null, price_wholesale: null }] });
+  const [p, set] = useState<any>(() => product ? { ...product, name: product.group_id ? groupName(product) : product.name, category_id: product.category_id ?? '' } : { sku: '', barcode: '', name: '', category_id: '', description: '', base_unit: 'pcs', image_path: null, active: true, cost: null, opening_stock: null, units: [{ name: '', factor: 1, price_retail: null, price_wholesale: null }] });
   // nilai stok & modal di formulir selalu per pcs; disimpan dalam satuan dasar
   const sizeNow = String(p.base_unit).trim().toLowerCase() === 'pcs' ? 1 : Number(p.units[0]?.factor || 1);
   const [min, setMin] = useState<number | null>(() => (product ? toPcs(product.min_stock, pcsSize(product)) : null));
   // kolom opsional yang kosong: stok minimum = 0, harga grosir = harga jual
   const payload = () => ({ ...p,
-    units: p.units.map((u: any) => ({ ...u, price_wholesale: u.price_wholesale || u.price_retail })),
+    units: p.units.map((u: any) => ({ ...u, name: u.name || String(p.base_unit).trim(), price_wholesale: u.price_wholesale || u.price_retail })),
     min_stock: product && sizeNow === pcsSize(product) && min === toPcs(product.min_stock, sizeNow) ? product.min_stock : fromPcs(min ?? 0, sizeNow),
     ...(product ? {} : { opening_stock: fromPcs(p.opening_stock, sizeNow), cost: p.cost / sizeNow }) });
   const unit = (i: number, v: object) => set({ ...p, units: p.units.map((u: any, j: number) => (j === i ? { ...u, ...v } : u)) });
@@ -70,7 +70,7 @@ export function ProductForm({ product, costs, onClose }: { product: Product | nu
         <Field label="Kategori"><select className="input" value={p.category_id} onChange={(e) => set({ ...p, category_id: e.target.value })}><option value="">—</option>{pos.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
         {!hasVariants && !product?.group_id && <>
         <Checked label="Satuan dasar" required hint="gram, ml, meter, atau pcs" error={errors.base_unit}><input className="input" autoComplete="off" value={p.base_unit} disabled={!!product} onChange={(e) => set({ ...p, base_unit: e.target.value })} /></Checked>
-        <Checked label="Stok minimum (pcs)" hint={sizeNow === 1 ? undefined : `1 pcs = ${qty(sizeNow)} ${p.base_unit} (isi satuan jual pertama)`}><NumberInput value={min} onChange={setMin} /></Checked>
+        <Checked label="Stok minimum (pcs)" hint={sizeNow === 1 ? undefined : `1 pcs = ${qty(sizeNow)} ${p.base_unit} `}><NumberInput value={min} onChange={setMin} /></Checked>
         {!product && <><Checked label="Harga modal per PCS" required error={errors.cost}><NumberInput money value={p.cost} onChange={(v) => set({ ...p, cost: v })} /></Checked>
           <Checked label="Stok awal (pcs)" required error={errors.opening_stock}><NumberInput value={p.opening_stock} onChange={(v) => set({ ...p, opening_stock: v })} /></Checked></>}
         </>}
@@ -79,16 +79,10 @@ export function ProductForm({ product, costs, onClose }: { product: Product | nu
       {text('description', 'Deskripsi')}
       <FilePick label="Foto produk" hint="Dikompres otomatis" name={p.image_path ? 'Foto terpasang' : undefined} onPick={async (f) => {
         try { const path = await (await backend()).upload('products', `${crypto.randomUUID()}.jpg`, await compress(f, 600)); set((v: any) => ({ ...v, image_path: path })); toast('Foto terunggah'); } catch (e: any) { toast(e.message, 'error'); } }} />
-      {hasVariants || product?.group_id ? <VariantFields variants={variants} errors={errors} onChange={setVariants} onRemove={(v) => { if (v.id) setRemoved((r) => [...r, v.id!]); setVariants((l) => l.filter((x) => x.key !== v.key)); }} canAdd={hasVariants} /> : <>
-      <h3>Satuan jual</h3>
-      {p.units.map((u: any, i: number) => <div className="unitrow" key={u.id ?? i}>
-        <Checked label="Nama satuan" required error={errors[`u${i}.name`]}><input className="input" autoComplete="off" value={u.name} onChange={(e) => unit(i, { name: e.target.value })} /></Checked>
-        <Checked label={`Isi (${String(p.base_unit).toUpperCase()})`} required error={errors[`u${i}.factor`]}><NumberInput value={u.factor} onChange={(v) => unit(i, { factor: v })} /></Checked>
-        <Checked label="Harga Jual" required error={errors[`u${i}.price`]}><NumberInput money value={u.price_retail} onChange={(v) => unit(i, { price_retail: v })} /></Checked>
-        <Checked label="Harga grosir"><NumberInput money placeholder="= Harga Jual" value={u.price_wholesale} onChange={(v) => unit(i, { price_wholesale: v })} /></Checked>
-        <button type="button" className="btn icon ghost" aria-label="Hapus satuan" disabled={p.units.length === 1} onClick={() => set({ ...p, units: p.units.filter((_: any, j: number) => j !== i) })}><Trash2 size={16} /></button></div>)}
-      <button type="button" className="btn" onClick={() => set({ ...p, units: [...p.units, { name: '', factor: 1, price_retail: null, price_wholesale: null }] })}><Plus size={16} /> Satuan</button>
-      </>}
+      {grouped && <VariantFields variants={variants} errors={errors} onChange={setVariants} onRemove={(v) => { if (v.id) setRemoved((r) => [...r, v.id!]); setVariants((l) => l.filter((x) => x.key !== v.key)); }} canAdd={hasVariants} />}
+      {!grouped && <div className="two">{p.units.map((u: any, i: number) => { const of = p.units.length > 1 ? ` per ${u.name}` : ''; return <Fragment key={u.id ?? i}>
+        <Checked label={`Harga Jual${of}`} required error={errors[`u${i}.price`]}><NumberInput money value={u.price_retail} onChange={(v) => unit(i, { price_retail: v })} /></Checked>
+        <Checked label={`Harga grosir${of}`}><NumberInput money placeholder="= Harga Jual" value={u.price_wholesale} onChange={(v) => unit(i, { price_wholesale: v })} /></Checked></Fragment>; })}</div>}
       {product && !hasVariants && !product.group_id && <label className="check"><input type="checkbox" checked={p.active} onChange={(e) => set({ ...p, active: e.target.checked })} /> Tampil di Kasir</label>}
       </div>
     </Modal>

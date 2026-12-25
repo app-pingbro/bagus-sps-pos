@@ -19,9 +19,7 @@ export function validate(p: any, o: { isNew: boolean; grouped: boolean; variants
       need('opening_stock', 'Stok awal', p.opening_stock === null);
     }
     p.units.forEach((u: any, i: number) => {
-      const at = p.units.length > 1 ? ` (satuan ${i + 1})` : '';
-      need(`u${i}.name`, `Nama satuan${at}`, blank(u.name));
-      need(`u${i}.factor`, `Isi${at}`, !u.factor, u.factor === 0 ? 'Harus lebih dari 0' : EMPTY);
+      const at = p.units.length > 1 ? ` per ${u.name}` : '';
       need(`u${i}.price`, `Harga Jual${at}`, !u.price_retail, u.price_retail === 0 ? 'Harus lebih dari 0' : EMPTY);
     });
   } else {

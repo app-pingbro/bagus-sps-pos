@@ -4,16 +4,20 @@ import { useData, write } from '../lib/store';
 import { backend, isDemo } from '../lib/backend';
 import { Action, Badge, Field, LoadError, Modal, Money, Table, Tabs, toast } from '../components/ui';
 import { fDateTime } from '../lib/format';
+import { ReceiptEditor } from '../features/receipt/ReceiptEditor';
+import { PrinterSettings } from '../features/receipt/PrinterSettings';
 
 export default function Settings() {
   const { pos } = usePos();
   const owner = pos.me.role === 'owner';
-  const tabs = owner ? ['Toko', 'Pengguna', 'Akun Kas', 'Impor Produk', 'Audit Log', 'Tampilan'] : ['Tampilan'];
+  const tabs = owner ? ['Toko', 'Struk', 'Printer', 'Pengguna', 'Akun Kas', 'Impor Produk', 'Audit Log', 'Tampilan'] : ['Tampilan', 'Printer'];
   const [tab, setTab] = useState(tabs[0]);
   return (
     <div className="stack">
       <Tabs items={tabs} value={tab} onChange={setTab} />
       {tab === 'Toko' && <Store />}
+      {tab === 'Struk' && <ReceiptEditor />}
+      {tab === 'Printer' && <PrinterSettings />}
       {tab === 'Pengguna' && <Users />}
       {tab === 'Akun Kas' && <Accounts />}
       {tab === 'Impor Produk' && <Import />}
@@ -27,15 +31,15 @@ export default function Settings() {
 function Store() {
   const { pos } = usePos();
   const [s, set] = useState(pos.settings);
-  const text = (k: 'store_name' | 'tagline' | 'address' | 'phone' | 'footer', label: string) => <Field label={label}><input className="input" value={s[k]} onChange={(e) => set({ ...s, [k]: e.target.value })} /></Field>;
+  const text = (k: 'store_name' | 'tagline' | 'address' | 'phone', label: string) => <Field label={label}><input className="input" value={s[k]} onChange={(e) => set({ ...s, [k]: e.target.value })} /></Field>;
   const num = (k: 'discount_limit_pct' | 'min_dp_pct', label: string) => <Field label={label}><input className="input mono" type="number" min="0" max="100" value={s[k]} onChange={(e) => set({ ...s, [k]: Number(e.target.value) })} /></Field>;
   return (
     <div className="card pad narrow"><h2>Profil toko & batasan</h2>
-      <div className="two">{text('store_name', 'Nama toko')}{text('tagline', 'Keterangan')}{text('address', 'Alamat')}{text('phone', 'Telepon')}{text('footer', 'Ucapan di struk')}
-        <Field label="Kertas struk"><select className="input" value={s.paper_mm} onChange={(e) => set({ ...s, paper_mm: Number(e.target.value) as 58 | 80 })}><option value={58}>58 mm</option><option value={80}>80 mm</option></select></Field>
+      <div className="two">{text('store_name', 'Nama toko')}{text('tagline', 'Keterangan')}{text('address', 'Alamat')}{text('phone', 'Telepon')}
         {num('discount_limit_pct', 'Batas diskon Admin/Kasir (%)')}{num('min_dp_pct', 'DP minimum (%)')}
         <Field label="Batas pengeluaran Kasir"><Money value={s.cashier_expense_limit} onChange={(v) => set({ ...s, cashier_expense_limit: v })} /></Field></div>
-      <Action run={async () => { await write('settings', s); toast('Pengaturan disimpan'); }}>Simpan</Action></div>
+      <p className="muted small">Logo, ucapan, ukuran kertas, dan isi struk diatur di tab Struk.</p>
+      <Action run={async () => { await write('settings', { ...s, paper_mm: pos.settings.paper_mm, footer: pos.settings.footer }); toast('Pengaturan disimpan'); }}>Simpan</Action></div>
   );
 }
 
