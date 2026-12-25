@@ -2,27 +2,30 @@ import { useState } from 'react';
 import { useLiveQueue } from './Sync';
 import { usePos } from '../App';
 import { useData, useStatus, write } from '../lib/store';
-import { Action, Badge, Field, LoadError, Modal, Money, ProofLink, Table, Tabs, toast } from '../components/ui';
+import { Action, Badge, Field, LoadError, Modal, Money, ProofLink, Table, toast } from '../components/ui';
 import { ReceiptView } from '../components/Receipt';
-import { PERIODS, amountOf, day, fDateTime, qty, range, rp, type Period } from '../lib/format';
+import { amountOf, fDateTime, qty, rp } from '../lib/format';
+import { PeriodPicker, periodRange, type SalesPeriod } from '../features/sales/PeriodPicker';
+import { SummaryCards, type SalesSummary } from '../features/sales/SummaryCards';
 
 export default function Sales() {
   const { pos } = usePos();
-  const [period, setPeriod] = useState<Period>('Hari Ini');
-  const [custom, setCustom] = useState({ from: day(), to: day() });
+  const [period, setPeriod] = useState<SalesPeriod>({ label: 'Semua Tanggal' });
   const [f, setF] = useState({ q: '', status: '', method: '', cashier: '' });
   const [open, setOpen] = useState<string | null>(null);
   const [local, setLocal] = useState<any>(null);
-  const { data, loading, error, reload } = useData<any[]>('sales', range(period, custom));
+  const span = periodRange(period);
+  const { data, loading, error, reload } = useData<any[]>('sales', span);
+  const summary = useData<SalesSummary>('sales_summary', span);
   const queue = useLiveQueue();
   const rows = (data ?? []).filter((s) => (!f.status || s.status === f.status) && (!f.method || s.method === f.method) && (!f.cashier || s.cashier === f.cashier) && (!f.q || `${s.number} ${s.customer}`.toLowerCase().includes(f.q.toLowerCase())));
-  const live = rows.filter((s) => s.status !== 'Dibatalkan');
   const select = (key: keyof typeof f, label: string, options: string[]) => (
     <select className="input" aria-label={label} value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })}><option value="">{label}: semua</option>{options.map((o) => <option key={o}>{o}</option>)}</select>);
   return (
     <div className="stack">
-      <Tabs items={PERIODS} value={period} onChange={setPeriod} />
-      {period === 'Khusus' && <div className="row"><input type="date" className="input" aria-label="Dari" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} /><input type="date" className="input" aria-label="Sampai" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></div>}
+      <div className="period-bar"><PeriodPicker value={period} onChange={setPeriod} /></div>
+      <SummaryCards data={summary.data} until={span.to} />
+      {summary.error && !summary.data && <LoadError error={summary.error} onRetry={summary.reload} />}
       <div className="filters">
         <input className="input" placeholder="Cari nomor atau pelanggan…" aria-label="Cari" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
         {select('status', 'Status', ['Lunas', 'Sebagian', 'Belum Dibayar', 'Dibatalkan', 'Diretur'])}
@@ -30,14 +33,10 @@ export default function Sales() {
         {pos.me.role !== 'cashier' && select('cashier', 'Kasir', [...new Set((data ?? []).map((s) => s.cashier))])}
       </div>
       {queue.length > 0 && <div className="card pad"><h2>Belum terkirim dari perangkat ini</h2>{queue.map((x) => <button type="button" className="sum linkrow" key={x.id} onClick={() => setLocal(x.receipt)}><span className="mono small">{x.receipt.number}</span><span className="mono">{rp(x.receipt.total)}</span><Badge value={x.status === 'review' ? 'Perlu Ditinjau' : 'Menunggu Sinkron'} /></button>)}</div>}
-      <div className="stats mini">
-        <div className="card stat y"><div className="stat-head">Omzet</div><b className="mono">{rp(live.reduce((s, x) => s + x.total - x.returned, 0))}</b></div>
-        <div className="card stat c"><div className="stat-head">Transaksi</div><b className="mono">{live.length}</b></div>
-        <div className="card stat m"><div className="stat-head">Piutang</div><b className="mono">{rp(live.reduce((s, x) => s + x.due, 0))}</b></div>
-      </div>
       {!data && !loading ? <LoadError error={error} onRetry={reload} /> :
         <div className="card"><Table loading={!data} head={['Nomor', 'Waktu', 'Pelanggan', 'Kasir', 'Metode', 'Total', 'Status']}
           rows={rows.map((s) => ({ key: s.id, onClick: () => setOpen(s.id), cells: [<span className="mono small">{s.number}</span>, fDateTime(s.created_at), s.customer, s.cashier, s.method, <b className="mono">{rp(s.total)}</b>, <Badge value={s.status} />] }))} /></div>}
+      {(data?.length ?? 0) >= 1000 && <small className="muted">Daftar menampilkan 1.000 transaksi terbaru. Kartu ringkasan tetap menghitung semuanya.</small>}
       {open && <Detail id={open} onClose={() => setOpen(null)} />}
       {local && <Modal wide title="Struk" onClose={() => setLocal(null)}><ReceiptView receipt={local} settings={pos.settings} /></Modal>}
     </div>

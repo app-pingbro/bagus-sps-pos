@@ -157,6 +157,7 @@ begin
   case action
     when 'pos' then return app.r_pos(p);
     when 'dashboard' then return app.r_dashboard(p,d);
+    when 'sales_summary' then return app.r_sales_summary(p,d1,d2);
     when 'sales' then return (select coalesce(jsonb_agg(app.sale_row(s) order by s.created_at desc),'[]')
       from (select * from app.sales where app.day(created_at) between d1 and d2 and (mgr or cashier_id=p.id) order by created_at desc limit 1000) s);
     when 'sale' then

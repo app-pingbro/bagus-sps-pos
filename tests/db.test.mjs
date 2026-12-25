@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -197,6 +197,34 @@ await t('DP + pelunasan tidak dihitung ganda di kas, piutang, dan laporan', asyn
   assert.equal(sum(after, 'Omzet') - sum(before, 'Omzet'), 112000);
   assert.equal(sum(after, 'Dibayar') - sum(before, 'Dibayar'), 112000);
   assert.equal(sum(after, 'Piutang') - sum(before, 'Piutang'), 0);
+});
+
+await t('ringkasan rekap: laba, uang laci, piutang, dan hak akses', async () => {
+  await as('owner');
+  const today = (await db.query('select app.day(now())::text d')).rows[0].d;
+  const get = () => read('sales_summary', { from: today, to: today });
+  const a = await get(), bank0 = await bal(bank);
+  const cat = (await read('pos')).expense_categories[0].id;
+  await as('cashier');
+  const s = sale('PLS-MGT-1K', 1, 112000, 40000, { customer_id: cust });
+  await write('sale', s);
+  await as('owner');
+  await write('cash', { kind: 'expense', account_id: cash, amount: 5000, category_id: cat, note: 'uji' });
+  await write('cash', { kind: 'expense', account_id: bank, amount: 3000, category_id: cat, note: 'uji bank' });
+  const b = await get();
+  assert.equal(b.omzet - a.omzet, 112000);
+  assert.equal(b.piutang - a.piutang, 72000);
+  assert.equal(b.laci - a.laci, 35000);
+  assert.equal(b.expense - a.expense, 8000);
+  assert.equal(b.net_profit - a.net_profit, 112000 - (b.hpp - a.hpp) - 8000);
+  assert.ok(b.hpp > a.hpp);
+  await write('settle', { kind: 'piutang', ref_id: s.id, amount: 72000, account_id: bank, method: 'transfer' });
+  const c = await get();
+  assert.equal(c.omzet, b.omzet); assert.equal(c.piutang, a.piutang); assert.equal(c.laci, b.laci); assert.equal(c.net_profit, b.net_profit);
+  assert.equal(await bal(bank), bank0 - 3000 + 72000);
+  await as('owner'); assert.equal((await read('sales_summary', { from: '2001-01-01', to: '2001-01-31' })).laci, 0);
+  await as('admin'); const adm = await get(); assert.ok(!('net_profit' in adm) && !('hpp' in adm) && 'laci' in adm);
+  await as('cashier'); const k = await get(); assert.ok(!('net_profit' in k) && !('hpp' in k) && !('laci' in k));
 });
 
 console.log(pass, 'uji lulus');

@@ -5,6 +5,7 @@ import s1 from '../../supabase/migrations/0001_schema.sql?raw';
 import s2 from '../../supabase/migrations/0002_write.sql?raw';
 import s3 from '../../supabase/migrations/0003_read.sql?raw';
 import s5 from '../../supabase/migrations/0005_users.sql?raw';
+import s6 from '../../supabase/migrations/0006_sales_summary.sql?raw';
 import seed from '../../supabase/demo_seed.sql?raw';
 
 export async function create(): Promise<Backend> {
@@ -12,8 +13,10 @@ export async function create(): Promise<Backend> {
   const ready = await db.query<{ ok: boolean }>("select to_regclass('public.demo_ready') is not null ok");
   if (!ready.rows[0].ok) {
     await db.exec('drop schema if exists app cascade; drop schema if exists auth cascade;');
-    await db.exec([auth, s1, s2, s3, s5, seed, 'create table public.demo_ready(x int);'].join('\n;\n'));
+    await db.exec([auth, s1, s2, s3, s5, s6, seed, 'create table public.demo_ready(x int);'].join('\n;\n'));
   }
+  // fungsi baca dipasang ulang agar demo lama mendapat fungsi baru tanpa kehilangan data
+  else await db.exec([s3, s6].join('\n;\n'));
   // satu koneksi: set identitas + panggilan harus berurutan
   let chain: Promise<unknown> = Promise.resolve();
   const call = (sql: string, params: unknown[]) => {
