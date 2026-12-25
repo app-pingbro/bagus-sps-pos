@@ -227,4 +227,20 @@ await t('ringkasan rekap: laba, uang laci, piutang, dan hak akses', async () => 
   await as('cashier'); const k = await get(); assert.ok(!('net_profit' in k) && !('hpp' in k) && !('laci' in k));
 });
 
+await t('hitungan filter metode & status sama dengan isi daftar', async () => {
+  for (const role of ['owner', 'cashier']) {
+    await as(role);
+    const p = { from: '2000-01-01', to: '2100-01-01' };
+    const list = await read('sales', p), c = await read('sales_summary', p);
+    assert.equal(c.total, list.length);
+    for (const m of ['tunai', 'transfer', 'qris', 'gabungan', 'kredit']) assert.equal(c.methods[m] ?? 0, list.filter((s) => s.method === m).length);
+    assert.equal(c.statuses.lunas, list.filter((s) => s.status === 'Lunas').length);
+    assert.equal(c.statuses.piutang, list.filter((s) => s.due > 0).length);
+    assert.equal(c.statuses.batal, list.filter((s) => ['Dibatalkan', 'Diretur'].includes(s.status)).length);
+    assert.ok(c.statuses.batal > 0 || role === 'cashier');
+  }
+  const empty = await read('sales_summary', { from: '2001-01-01', to: '2001-01-31' });
+  assert.equal(empty.total, 0); assert.deepEqual(empty.methods, {});
+});
+
 console.log(pass, 'uji lulus');

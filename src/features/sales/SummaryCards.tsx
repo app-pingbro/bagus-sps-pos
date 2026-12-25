@@ -2,7 +2,7 @@ import { Wallet, TrendingUp, Banknote, Hourglass, Lock } from 'lucide-react';
 import { fDate, rp } from '../../lib/format';
 
 /** Kolom yang tidak boleh dilihat peran ini tidak dikirim server sama sekali. */
-export type SalesSummary = { omzet: number; count: number; piutang: number; piutang_count: number; laci?: number; hpp?: number; expense?: number; net_profit?: number };
+export type SalesSummary = { omzet: number; count: number; piutang: number; piutang_count: number; laci?: number; hpp?: number; expense?: number; net_profit?: number; total?: number; methods?: Record<string, number>; statuses?: Record<string, number> };
 
 export function SummaryCards({ data, until }: { data?: SalesSummary; until: string }) {
   const cards = [

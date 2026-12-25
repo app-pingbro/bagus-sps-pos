@@ -160,6 +160,21 @@ i.y{background:var(--primary);border:1.5px solid #0A0A0A}i.m{background:var(--ma
 .summary-head i{width:40px;height:40px;flex:none;border-radius:10px;display:grid;place-items:center;background:var(--accent);color:#1F262E}.summary.g .summary-head i,.summary.m .summary-head i{color:#fff}
 .summary>b{font-size:24px;line-height:30px;overflow-wrap:anywhere}.summary>small{color:var(--muted);font-size:12px}
 @media (max-width:760px){.summary{padding:12px}.summary>b{font-size:17px}.summary-head{gap:8px;font-size:12px}.summary-head i{width:32px;height:32px}}
+.sales-filters{display:flex;flex-direction:column;gap:8px;min-width:0}
+.method-row,.status-tabs{display:flex;align-items:center;gap:8px;overflow-x:auto;scrollbar-width:none;min-width:0;padding:4px}
+.method-row>span{color:var(--muted);font-weight:600;flex:none}
+.pill-filter,.status-tabs button{flex:none;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;min-height:40px;font-weight:600}
+.pill-filter{padding:0 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+.pill-filter[aria-pressed=true]{background:#303943;border-color:#303943;color:#fff}:root[data-theme=dark] .pill-filter[aria-pressed=true]{background:#F5F7FA;color:#303943}
+.pill-filter em,.status-tabs em{font-style:normal;font-size:12px;min-width:22px;padding:0 6px;border-radius:999px;background:var(--subtle);color:var(--muted);text-align:center}
+.pill-filter[aria-pressed=true] em{background:rgba(127,127,127,.35);color:inherit}
+.pill-filter[aria-pressed=false] svg{color:var(--muted)}.pill-filter.m-tunai[aria-pressed=false] svg{color:#16A34A}.pill-filter.m-qris[aria-pressed=false] svg{color:#6366F1}
+.pill-filter.m-edc[aria-pressed=false] svg{color:var(--cyan-text)}.pill-filter.m-gabungan[aria-pressed=false] svg{color:var(--magenta-text)}
+.status-tabs{gap:20px;border-bottom:1px solid var(--border);padding-bottom:0}
+.status-tabs button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:0 2px;color:var(--muted)}
+.status-tabs button[aria-selected=true]{color:#15803D;border-bottom-color:#16A34A}.status-tabs button[aria-selected=true] em{background:#DCFCE7;color:#15803D}
+:root[data-theme=dark] .status-tabs button[aria-selected=true]{color:#4ADE80}
+@media (max-width:760px){.pill-filter,.status-tabs button{min-height:44px}}
 @media (max-width:1100px){
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cols-chart{grid-template-columns:1fr}.cols-3{grid-template-columns:repeat(2,minmax(0,1fr))}
   .sidebar{width:72px}.sidebar span,.sidebar .brand div,.sidebar .me>div{display:none}.sidebar nav a{justify-content:center;position:relative}.sidebar nav em{position:absolute;top:2px;right:2px}

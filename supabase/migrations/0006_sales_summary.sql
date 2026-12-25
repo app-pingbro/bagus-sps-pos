@@ -1,4 +1,5 @@
 -- Ringkasan Rekap Penjualan per periode. Dipanggil lewat api_read('sales_summary').
+--  total, methods, statuses : jumlah nota per periode untuk filter metode & status
 --  omzet      : penjualan setelah diskon dan retur, tanpa nota batal
 --  piutang    : sisa tagihan (saat ini) dari nota pada periode
 --  laci       : saldo akun kas tunai pada akhir periode (Owner/Admin)
@@ -15,6 +16,15 @@ begin
       'piutang_count', count(*) filter (where total-returned>paid))
     into res from app.sales
    where not void and app.day(created_at) between d1 and d2 and (mgr or cashier_id=p.id);
+  res := res || (select jsonb_build_object(
+      'total', count(*),
+      'statuses', jsonb_build_object(
+        'lunas', count(*) filter (where app.status_of(s)='Lunas'),
+        'piutang', count(*) filter (where not s.void and s.total-s.returned>s.paid),
+        'batal', count(*) filter (where s.void or s.has_return)),
+      'methods', (select coalesce(jsonb_object_agg(method, n),'{}') from (select method, count(*) n from app.sales
+          where app.day(created_at) between d1 and d2 and (mgr or cashier_id=p.id) group by method) m))
+    from app.sales s where app.day(s.created_at) between d1 and d2 and (mgr or s.cashier_id=p.id));
   if mgr then
     res := res || jsonb_build_object('laci', (select coalesce(sum(e.amount),0) from app.cash_entries e
       join app.accounts a on a.id=e.account_id where a.type='cash' and app.day(e.created_at) <= d2));
