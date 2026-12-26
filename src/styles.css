@@ -214,6 +214,7 @@ textarea.input{height:auto;padding-top:10px;resize:vertical;font:inherit}
 }
 .sales-table{overflow:hidden}.sales-table table{font-size:13px}.sales-table th,.sales-table td{padding:10px 8px}.sales-table th:first-child,.sales-table td:first-child{padding-left:14px}
 .sales-table th button{display:inline-flex;align-items:center;gap:4px;background:none;border:0;padding:4px 0;font:inherit;color:inherit;white-space:nowrap}
+.sales-table .cust{font-weight:700;color:var(--text);min-width:0;overflow-wrap:anywhere}
 .sales-table .c-qty{text-align:center}.sales-table .c-total{text-align:right;white-space:nowrap}.sales-table .c-aksi{text-align:center;width:1%;white-space:nowrap}
 .ic{display:inline-flex;align-items:center;gap:6px}.ic>svg{flex:none;color:var(--muted)}
 .two-line{display:flex;flex-direction:column;min-width:0}.two-line small{color:var(--muted);font-size:11px;white-space:nowrap}

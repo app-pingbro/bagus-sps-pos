@@ -502,4 +502,43 @@ await t('WhatsApp: ambil antrean, laporan hasil, coba ulang maks 3, berhenti lan
   await wa('optout', { customer_id: cust, value: false }); await wa('save', { active: false });
 });
 
+await t('reset data uji: wajib backup & konfirmasi, master utuh, bisa dipulihkan', async () => {
+  const sql = (n) => readFileSync(new URL(`../supabase/reset/${n}.sql`, import.meta.url), 'utf8');
+  const one = async (q) => (await db.query(q)).rows;
+  await db.exec('create schema if not exists storage; create table if not exists storage.objects(id serial, bucket_id text, name text)');
+  await as('owner');
+  const snap = async (list) => { const o = {}; for (const x of list) o[x] = (await one(`select coalesce(jsonb_agg(to_jsonb(y) order by to_jsonb(y)::text), '[]') j from app.${x} y`))[0].j; return o; };
+  const master = ['profiles','settings','devices','categories','products','product_units','product_costs','price_history','customers','suppliers','accounts','expense_categories','product_stock','wa_config'];
+  const trx = ['sales','sale_items','sale_item_costs','sale_payments','sale_returns','purchases','purchase_items','purchase_payments','stock_movements','stock_opnames','cash_entries','cash_audits','approvals','sync_reviews','audit_logs','wa_queue'];
+  const before = await snap(master), beforeTrx = await snap(trx);
+  assert.ok(beforeTrx.sales.length > 5 && beforeTrx.audit_logs.length > 5);
+  const rows = await db.exec(sql('1_hitung_data'));
+  assert.ok(!rows.at(-1).rows.some((r) => r.kelompok === 'TIDAK DIKENAL'));
+  const go = sql('3_reset_data_uji').replace("konfirmasi text := ''", "konfirmasi text := 'HAPUS DATA UJI'");
+  await assert.rejects(db.exec(sql('3_reset_data_uji')), /Belum dikonfirmasi/);
+  await assert.rejects(db.exec(go), /Backup tabel/);
+  await db.exec(sql('2_backup'));
+  await db.exec("insert into app.audit_logs(action) values ('susulan')");
+  await assert.rejects(db.exec(go), /berubah sejak backup/);
+  await db.exec('drop schema backup_reset cascade'); await db.exec(sql('2_backup'));
+  const full = await snap(trx);
+  await db.exec(go);
+  assert.deepEqual(await snap(master), before);
+  const after = await snap(trx);
+  for (const x of trx) if (!['stock_movements','audit_logs'].includes(x)) assert.equal(after[x].length, 0, x);
+  assert.equal(after.audit_logs.length, 1);
+  assert.ok(after.stock_movements.every((m) => m.type === 'stok awal'));
+  assert.equal((await one('select count(*)::int c from app.product_stock s where s.qty <> coalesce((select sum(qty) from app.stock_movements m where m.product_id = s.product_id), 0)'))[0].c, 0);
+  await db.exec(sql('4_pulihkan'));
+  const restored = await snap(trx);
+  for (const x of trx) if (x !== 'audit_logs') assert.deepEqual(restored[x], full[x], x);
+  assert.deepEqual(await snap(master), before);
+  await db.exec(sql('2_backup').replace(/backup_reset/g, 'backup_lain'));
+  await db.exec('drop schema backup_reset cascade'); await db.exec(sql('2_backup'));
+  await db.exec(go.replace("stok text := 'pertahankan'", "stok text := 'nol'"));
+  assert.equal((await one('select count(*)::int c from app.product_stock where qty <> 0'))[0].c, 0);
+  await as('cashier'); await write('sale', sale('PLS-MGT-1K', 1, 112000, 112000, { customer_id: cust }));
+  await assert.rejects(db.exec(sql('4_pulihkan')), /Sudah ada data baru/);
+});
+
 console.log(pass, 'uji lulus');

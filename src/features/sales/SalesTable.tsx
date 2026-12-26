@@ -61,7 +61,7 @@ export function SalesTable({ rows, loading, online, owner, resetKey, onOpen }: P
                 <tr key={s.id} className="click" title={s.number} onClick={() => onOpen(s.id, 'view')}>
                   <td data-label="Kasir"><span className="ic"><User size={15} />{s.cashier}</span></td>
                   <td data-label="Tanggal"><span className="ic"><CalendarDays size={15} /><span className="two-line"><span>{fDate(s.created_at)}</span><small>{fTime(s.created_at)}</small></span></span></td>
-                  <td data-label="Pelanggan"><span className="ic"><User size={15} />{s.customer}</span></td>
+                  <td data-label="Pelanggan"><span className="ic"><User size={15} /><b className="cust">{s.customer}</b></span></td>
                   <td data-label="Produk"><span className="two-line product-cell">
                     {items.length > 1 ? <><b>{items.length} produk</b><small>{productText(s)}</small></> : <b>{items[0]?.name ?? '—'}</b>}</span></td>
                   <td data-label="Qty" className="c-qty">{items.length ? qty(totalQty(s)) : '—'}</td>
