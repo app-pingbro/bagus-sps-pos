@@ -1,5 +1,6 @@
+import { wa } from '../wa/api';
 import { useEffect, useRef, useState, type ComponentType } from 'react';
-import { ReceiptText, Store, UserRound, CreditCard, Clock, CircleCheck, CircleX, Undo2, Package, Layers, Printer, ChevronDown, Trash2 } from 'lucide-react';
+import { ReceiptText, Store, UserRound, CreditCard, Clock, CircleCheck, CircleX, Undo2, Package, Layers, Printer, ChevronDown, Trash2, MessageCircle } from 'lucide-react';
 import { usePos } from '../../App';
 import { useData, useStatus, write } from '../../lib/store';
 import { Action, Badge, Field, LoadError, Modal, Money, ProofLink, toast } from '../../components/ui';
@@ -83,6 +84,7 @@ export function Detail({ id, onClose, start = 'view' }: { id: string; onClose: (
                 <button type="button" key={label} onClick={() => { setMenu(false); run(); }}>{label}</button>)}
             </div>}
           </div>
+          {s.phone && s.status !== 'Dibatalkan' && <Action className="btn lg" disabled={!online} run={async () => { await wa('send_invoice', { sale_id: s.id }); toast('Invoice masuk antrean WhatsApp'); }}><MessageCircle size={18} /> Kirim Invoice WA</Action>}
           {s.due > 0 && <button type="button" className="btn lg primary" disabled={!online} onClick={() => { setAmount(s.due); setMode('settle'); }}><CircleCheck size={18} /> Terima Pelunasan</button>}
           {s.status !== 'Dibatalkan' && <button type="button" className="btn lg" disabled={!online} onClick={() => setMode('return')}><Undo2 size={18} /> {owner ? 'Retur' : 'Ajukan Retur'}</button>}
           {s.status !== 'Dibatalkan' && s.status !== 'Diretur' && <button type="button" className="btn lg danger" disabled={!online} onClick={() => setMode('void')}><Trash2 size={18} /> {owner ? 'Batalkan' : 'Ajukan Pembatalan'}</button>}

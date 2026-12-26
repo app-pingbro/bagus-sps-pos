@@ -44,6 +44,15 @@ export function create(url: string, key: string): Backend {
       if (error) throw new ApiError(error.message);
       return data.signedUrl;
     },
+    wa: (action, payload) => rpc('wa_admin', { action, payload }, 20000),
+    async waSend(body) {
+      const { data, error } = await sb.functions.invoke('wa-send', { body });
+      if (error) {
+        const detail = await (error as any).context?.json?.().catch(() => null);
+        throw new ApiError(detail?.error ?? 'Pengirim WhatsApp (wa-send) belum terpasang atau tidak dapat dihubungi');
+      }
+      return data;
+    },
     async manageUser(body) {
       const { data, error } = await sb.functions.invoke('manage-users', { body });
       if (error) {

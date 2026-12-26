@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'migrations/0014_wa_invoice.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -465,6 +465,41 @@ await t('Kategori: tambah, ubah, hapus tanpa menghapus produk', async () => {
   await as('cashier');
   await assert.rejects(write('category', { name: 'x' }), /berhak/);
   await assert.rejects(write('category', { op: 'delete', id: after.categories[0].id }), /berhak/);
+});
+
+await t('WhatsApp: mati = tidak antre; aktif = invoice sekali per transaksi, pelunasan terpisah', async () => {
+  const q = async () => (await db.query('select kind, status, phone, message, sale_id from app.wa_queue order by created_at')).rows;
+  await as('owner'); await write('credit_approval', { active: false });
+  const wa = async (a, p = {}) => (await db.query('select public.wa_admin($1,$2::jsonb) r', [a, JSON.stringify(p)])).rows[0].r;
+  assert.equal((await q()).length, 0);
+  await as('cashier'); await assert.rejects(wa('save', { active: true }), /AKSES/); await assert.rejects(wa('status'), /AKSES/);
+  await as('owner'); await wa('save', { active: true });
+  await as('cashier');
+  const s = sale('PLS-MGT-1K', 2, 112000, 100000, { customer_id: cust });
+  const req = uuid(); await write('sale', s, req); await write('sale', s, req); await write('sale', s);
+  let rows = await q();
+  assert.equal(rows.length, 1); assert.equal(rows[0].phone, '6281234567890');
+  assert.match(rows[0].message, /Total: Rp224\.000/); assert.match(rows[0].message, /Sisa tagihan: Rp124\.000/); assert.match(rows[0].message, /Plastisol/); assert.doesNotMatch(rows[0].message, /\{[a-z]+\}/);
+  await write('settle', { kind: 'piutang', ref_id: s.id, amount: 24000, account_id: cash, method: 'tunai' });
+  rows = await q(); assert.equal(rows.length, 2); assert.equal(rows[1].kind, 'pelunasan'); assert.match(rows[1].message, /Rp24\.000/); assert.match(rows[1].message, /Sisa tagihan: Rp100\.000/);
+  await assert.rejects(wa('send_invoice', { sale_id: s.id }), /antrean/);
+});
+
+await t('WhatsApp: ambil antrean, laporan hasil, coba ulang maks 3, berhenti langganan', async () => {
+  const claim = async () => (await db.query('select public.wa_claim(10) r')).rows[0].r;
+  const wa = async (a, p = {}) => (await db.query('select public.wa_admin($1,$2::jsonb) r', [a, JSON.stringify(p)])).rows[0].r;
+  let got = await claim(); assert.equal(got.length, 2); assert.equal((await claim()).length, 0);
+  await db.query('select public.wa_report($1,true,$2)', [got[0].id, 'ok']);
+  for (let i = 0; i < 3; i++) { await db.query('select public.wa_report($1,false,$2,true)', [got[1].id, 'insufficient quota']); await claim(); }
+  await as('owner');
+  let st = await wa('status'); assert.equal(st.counts.terkirim, 1); assert.equal(st.counts.gagal, 1);
+  await wa('retry', { id: got[1].id });
+  await wa('optout', { customer_id: cust, value: true });
+  st = await wa('status'); assert.equal(st.counts.batal, 1);
+  await as('cashier'); const before = st.items.length;
+  await write('sale', sale('PLS-MGT-1K', 1, 112000, 112000, { customer_id: cust }));
+  await as('owner'); assert.equal((await wa('status')).items.length, before);
+  await wa('optout', { customer_id: cust, value: false }); await wa('save', { active: false });
 });
 
 console.log(pass, 'uji lulus');

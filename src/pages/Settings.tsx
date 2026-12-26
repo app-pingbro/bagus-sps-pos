@@ -5,12 +5,13 @@ import { backend, isDemo } from '../lib/backend';
 import { Action, Badge, Field, LoadError, Modal, Money, Table, Tabs, toast } from '../components/ui';
 import { fDateTime } from '../lib/format';
 import { ReceiptEditor } from '../features/receipt/ReceiptEditor';
+import { WaSettings } from '../features/wa/WaSettings';
 import { PrinterSettings } from '../features/receipt/PrinterSettings';
 
 export default function Settings() {
   const { pos } = usePos();
   const owner = pos.me.role === 'owner';
-  const tabs = owner ? ['Toko', 'Struk', 'Printer', 'Pengguna', 'Akun Kas', 'Impor Produk', 'Audit Log', 'Tampilan'] : ['Tampilan', 'Printer'];
+  const tabs = owner ? ['Toko', 'Struk', 'Printer', 'WhatsApp', 'Pengguna', 'Akun Kas', 'Impor Produk', 'Audit Log', 'Tampilan'] : ['Tampilan', 'Printer'];
   const [tab, setTab] = useState(tabs[0]);
   return (
     <div className="stack">
@@ -18,6 +19,7 @@ export default function Settings() {
       {tab === 'Toko' && <Store />}
       {tab === 'Struk' && <ReceiptEditor />}
       {tab === 'Printer' && <PrinterSettings />}
+      {tab === 'WhatsApp' && <WaSettings />}
       {tab === 'Pengguna' && <Users />}
       {tab === 'Akun Kas' && <Accounts />}
       {tab === 'Impor Produk' && <Import />}

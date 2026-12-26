@@ -16,6 +16,9 @@ export interface Backend {
   upload(bucket: 'products' | 'proofs', path: string, blob: Blob): Promise<string>;
   fileUrl(bucket: 'products' | 'proofs', path: string): Promise<string>;
   manageUser(body: object): Promise<void>;
+  /** Notifikasi WhatsApp: pengaturan & antrean (database) dan pengirim (Edge Function). */
+  wa(action: string, payload: object): Promise<any>;
+  waSend(body: object): Promise<any>;
 }
 
 const env = (import.meta as any).env;

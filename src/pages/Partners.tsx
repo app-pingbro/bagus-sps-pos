@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { wa } from '../features/wa/api';
+import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, RotateCcw } from 'lucide-react';
 import { usePos } from '../App';
 import { useData, useStatus, write } from '../lib/store';
@@ -42,6 +43,19 @@ export default function Partners() {
   );
 }
 
+function WaContact({ id, readOnly }: { id: string; readOnly: boolean }) {
+  const [c, set] = useState<any>(null);
+  const load = () => wa('contact', { customer_id: id }).then(set).catch(() => set(null));
+  useEffect(() => { load(); }, [id]);
+  if (!c) return null;
+  return (<>
+    <label className="check"><input type="checkbox" disabled={readOnly} checked={!c.optout} onChange={async (e) => {
+      try { await wa('optout', { customer_id: id, value: !e.target.checked }); await load(); } catch (x: any) { toast(x.message, 'error'); }
+    }} /> Kirim invoice & konfirmasi pembayaran lewat WhatsApp</label>
+    <p className="muted small">{!c.valid ? 'Nomor WhatsApp belum valid, pesan tidak akan dikirim.' : c.last ? `Pesan terakhir: ${c.last.number} · ${c.last.status} · ${fDateTime(c.last.at)}` : 'Belum ada pesan untuk pelanggan ini.'}</p>
+  </>);
+}
+
 function PartnerModal({ type, value, onClose }: { type: string; value: any; onClose: () => void }) {
   const { pos } = usePos();
   const [p, set] = useState(value);
@@ -54,6 +68,7 @@ function PartnerModal({ type, value, onClose }: { type: string; value: any; onCl
       footer={readOnly ? undefined : <><button type="button" className="btn" onClick={onClose}>Batal</button><Action disabled={!p.name.trim()} run={async () => { await write('partner', { ...p, type }); toast('Tersimpan'); onClose(); }}>Simpan</Action></>}>
       <div className="two">{input('name', 'Nama')}{input('phone', 'WhatsApp', 'tel')}{input('address', 'Alamat')}{input('email', 'Email (opsional)', 'email')}
         {type === 'customer' && <Field label="Tipe harga"><select className="input" disabled={readOnly || pos.me.role === 'cashier'} value={p.price_type} onChange={(e) => set({ ...p, price_type: e.target.value })}><option value="eceran">Eceran</option><option value="grosir">Grosir</option></select></Field>}</div>
+      {value.id && type === 'customer' && <WaContact id={value.id} readOnly={readOnly} />}
       {value.id && <><h3>Riwayat transaksi</h3><Table loading={!history.data} head={['Nomor', 'Waktu', 'Total', 'Dibayar', 'Sisa']}
         rows={(history.data ?? []).map((s: any) => ({ key: s.id, onClick: type === 'customer' ? () => setOpen(s.id) : undefined, cells: [<span className="mono small">{s.number}</span>, fDateTime(s.created_at), <span className="mono">{rp(s.total)}</span>, <span className="mono">{rp(s.paid)}</span>, <b className="mono">{rp(s.due)}</b>] }))} />
         <p className="muted small">{type === 'customer' ? 'Buka transaksi untuk menerima pelunasan.' : 'Pelunasan hutang ada di Manajemen Stok → Pembelian.'}</p></>}
