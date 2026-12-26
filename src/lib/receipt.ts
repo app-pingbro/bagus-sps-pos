@@ -28,6 +28,8 @@ function header(s: Settings): [string, boolean?][] {
 
 const loadImage = (src: string) => new Promise<HTMLImageElement | null>((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
 
+const FEED = 80; // 8 titik = 1 mm
+
 /** Lebar dasar = lebar kepala cetak thermal (384 titik untuk 58mm, 576 untuk 80mm). scale 2 untuk gambar yang tajam. */
 export async function render(r: Receipt, s: Settings, scale = 2): Promise<HTMLCanvasElement> {
   const t = templateOf(s);
@@ -86,8 +88,12 @@ export async function render(r: Receipt, s: Settings, scale = 2): Promise<HTMLCa
   }
   if (t.extra) block(t.extra);
   if (s.footer) block(s.footer, true);
+  // ruang kosong ±10 mm setelah baris terakhir supaya tidak terpotong saat kertas disobek atau dipotong
+  const H = Math.ceil(y - fs + 16) + FEED;
+  // Safari iPhone menolak kanvas di atas ±16 juta piksel: nota sangat panjang diperkecil skalanya
+  scale = Math.min(scale, Math.sqrt(16_000_000 / (W * H)));
   const c = document.createElement('canvas');
-  c.width = W * scale; c.height = Math.ceil(y - fs + 16) * scale;
+  c.width = Math.round(W * scale); c.height = Math.round(H * scale);
   const g = c.getContext('2d')!;
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
   g.scale(scale, scale); g.fillStyle = '#000'; g.strokeStyle = '#000';

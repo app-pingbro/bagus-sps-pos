@@ -70,6 +70,8 @@ export function Detail({ id, onClose, start = 'view' }: { id: string; onClose: (
             <div className="sum"><span>Nilai Retur</span><span className="mono">{rp(s.returned)}</span></div>
             <div className="sum"><span>Total Dibayar</span><span className="mono">{rp(s.paid)}</span></div>
             <div className={`hl ${s.due > 0 ? 'due-hl' : 'paid-hl'}`}><span>Sisa Tagihan</span><b className="mono">{rp(s.due)}</b></div>
+            {(s.approved_by || Number(s.dp_pct) < 100) && <div className="sum"><span>Persetujuan Owner</span>
+              {s.approved_by ? <Badge tone="green" value={`Disetujui ${s.approved_by}`} /> : s.owner_handled ? <Badge tone="cyan" value="Diproses Owner" /> : <Badge tone="gray" value="Tanpa persetujuan" />}</div>}
           </section>
         </div>
         {mode === 'view' && <div className="detail-actions">

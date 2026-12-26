@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -49,11 +49,23 @@ await t('kirim ulang tidak menggandakan (req_id sama & id sama)', async () => {
   assert.equal(await stock('WB-BLK-1K'), 13000);
 });
 
-await t('DP >= 30% tanpa persetujuan, 29,9% ditolak', async () => {
+await t('saklar persetujuan: aktif menahan semua DP, nonaktif meloloskan; hanya Owner', async () => {
+  await as('cashier');
+  await assert.rejects(write('sale', sale('PLS-MGT-1K', 1, 112000, 56000, { customer_id: cust })), /BUTUH_PERSETUJUAN/);
+  await assert.rejects(write('credit_approval', { active: false }), /AKSES|berhak/);
+  await as('admin'); await assert.rejects(write('credit_approval', { active: false }), /AKSES|berhak/);
+  await as('owner'); await write('credit_approval', { active: false }); await write('credit_approval', { active: false });
+  assert.equal((await read('pos')).settings.credit_approval, false);
+  assert.equal((await db.query("select count(*)::int n from app.audit_logs where detail like 'Persetujuan Owner%'")).rows[0].n, 1);
+});
+
+await t('nonaktif: DP di bawah minimum & tanpa DP langsung tersimpan', async () => {
   await as('cashier');
   await write('sale', sale('PLS-MGT-1K', 1, 112000, 33600, { customer_id: cust }));
-  await assert.rejects(write('sale', sale('PLS-MGT-1K', 1, 112000, 33488, { customer_id: cust })), /BUTUH_PERSETUJUAN/);
-  await assert.rejects(write('sale', sale('PLS-MGT-1K', 1, 112000, 0, { customer_id: cust })), /BUTUH_PERSETUJUAN/);
+  await write('sale', sale('PLS-MGT-1K', 1, 112000, 1000, { customer_id: cust }));
+  const s = sale('PLS-MGT-1K', 1, 112000, 0, { customer_id: cust }); await write('sale', s);
+  const d = await read('sale', { id: s.id }); assert.equal(d.approved_by, null); assert.equal(d.owner_handled, false);
+  await assert.rejects(write('sale', sale('WB-BLK-1K', 1, 1000, 1000)), /Harga manual/);
 });
 
 await t('DP tanpa pelanggan ditolak', async () => {
@@ -67,7 +79,9 @@ await t('harga manual & diskon butuh persetujuan', async () => {
 });
 
 await t('persetujuan berlaku sekali, hanya untuk isi yang sama', async () => {
+  await as('owner'); await write('credit_approval', { active: true });
   await as('cashier');
+  await assert.rejects(write('sale', sale('PLS-MGT-1K', 1, 112000, 0, { customer_id: cust })), /BUTUH_PERSETUJUAN/);
   const s = sale('PLS-MGT-1K', 1, 112000, 10000, { customer_id: cust });
   const { approval_id } = await write('sale_approval', { sale: s });
   await assert.rejects(write('sale', { ...s, approval_id }), /BUTUH/);
@@ -76,7 +90,9 @@ await t('persetujuan berlaku sekali, hanya untuk isi yang sama', async () => {
   await as('cashier');
   await assert.rejects(write('sale', { ...s, approval_id, items: [{ ...s.items[0], qty: 2 }] }), /BUTUH/);
   await write('sale', { ...s, approval_id });
+  assert.ok((await read('sale', { id: s.id })).approved_by);
   await assert.rejects(write('sale', { ...s, id: uuid(), number: 'X', approval_id }), /BUTUH/);
+  await as('owner'); await write('credit_approval', { active: false });
 });
 
 await t('stok boleh minus dengan peringatan', async () => {

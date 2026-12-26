@@ -18,7 +18,10 @@ export function approvalReasons(lines: CartLine[], discount: number, paid: numbe
   const out: string[] = [];
   lines.filter((l) => l.manual).forEach((l) => out.push(`Harga manual ${rp(l.price)}`));
   if (t.discount > (t.subtotal * settings.discount_limit_pct) / 100) out.push(`Diskon ${rp(t.discount)} di atas batas ${settings.discount_limit_pct}%`);
-  if (paid < t.total && paid < (t.total * settings.min_dp_pct) / 100) out.push(`Dibayar ${rp(paid)} di bawah DP minimum ${settings.min_dp_pct}% (${rp(Math.ceil((t.total * settings.min_dp_pct) / 100))})`);
+  if (paid < t.total && settings.credit_approval !== false) {
+    const low = paid < (t.total * settings.min_dp_pct) / 100 ? ` (di bawah DP minimum ${settings.min_dp_pct}%)` : '';
+    out.push((paid ? `DP ${rp(paid)} dari ${rp(t.total)}` : `Bayar Nanti ${rp(t.total)} tanpa DP`) + low);
+  }
   return out;
 }
 /** Peringatan stok: total satuan dasar per produk dibanding stok tersimpan. */

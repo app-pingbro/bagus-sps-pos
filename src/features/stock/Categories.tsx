@@ -16,6 +16,7 @@ export function Categories() {
   const used = (id: string) => pos.products.filter((p) => !p.archived && p.category_id === id).length;
   return (
     <div className="card pad">
+      <p className="muted small">Kategori muncul di Kasir setelah berisi minimal satu produk aktif.</p>
       <div className="row"><input className="input grow" placeholder="Kategori baru" aria-label="Kategori baru" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
         <Action disabled={!online || !name.trim()} run={async () => { await write('category', { name }); setName(''); toast('Kategori disimpan'); }}>Tambah</Action></div>
       {pos.categories.map((c) => <div className="sum cat-row" key={c.id}>

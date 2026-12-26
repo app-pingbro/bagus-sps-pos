@@ -30,8 +30,9 @@ export default function Pos() {
   const search = useRef<HTMLInputElement>(null);
 
   const catName = (id: string | null) => pos.categories.find((c) => c.id === id)?.name ?? '';
-  // kategori yang sedang dipilih bisa saja baru dihapus dari Manajemen Stok
-  useEffect(() => { if (cat && !pos.categories.some((c) => c.id === cat)) setCat(''); }, [pos.categories, cat]);
+  // hanya kategori yang punya produk aktif; kategori kosong tidak ditampilkan di kasir
+  const categories = useMemo(() => pos.categories.filter((c) => pos.products.some((p) => p.active && !p.archived && p.category_id === c.id)), [pos]);
+  useEffect(() => { if (cat && !categories.some((c) => c.id === cat)) setCat(''); }, [categories, cat]);
   const list = useMemo(() => {
     const n = q.trim().toLowerCase();
     return pos.products.filter((p) => p.active && (!cat || p.category_id === cat) && (!n || `${p.name} ${p.sku} ${p.barcode ?? ''} ${catName(p.category_id)}`.toLowerCase().includes(n)));
@@ -91,7 +92,7 @@ export default function Pos() {
               onKeyDown={(e) => { if (e.key === 'Enter' && q.trim() && !scanned(q.trim()) && cards.length === 1) { const c = cards[0]; if (c.variants) setPicking(c.p.group_id!); else { add(c.p); setQ(''); } } }} /></div>
           <button type="button" className="btn" onClick={() => setModal('scan')}><ScanBarcode size={18} /> <span className="hide-sm">Scan</span></button>
         </div>
-        <CategoryBar items={pos.categories} value={cat} onChange={setCat} />
+        <CategoryBar items={categories} value={cat} onChange={setCat} />
         {!list.length && <div className="empty">Tidak ada produk yang cocok.</div>}
         <div className="grid-products">
           {cards.slice(0, 120).map(({ p, variants }) => {

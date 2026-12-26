@@ -78,7 +78,9 @@ export function useData<T = any>(action: string | null, payload: object = {}, fr
   }, [load]);
   // saat key baru saja berganti, jangan tampilkan data milik key lama
   const current = state.key === key ? state : { key, data: memory.get(key)?.data as T | undefined, loading: true, error: undefined };
-  return { ...current, reload: () => load(true) };
+  // identitasnya tetap, agar efek yang bergantung pada reload tidak jalan di setiap render
+  const reload = useCallback(() => load(true), [load]);
+  return { ...current, reload };
 }
 
 // Permintaan yang putus di tengah jalan bisa saja sudah diterima server. Bila diulang dengan isi sama,

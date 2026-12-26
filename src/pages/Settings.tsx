@@ -33,14 +33,23 @@ function Store() {
   const [s, set] = useState(pos.settings);
   const text = (k: 'store_name' | 'tagline' | 'address' | 'phone', label: string) => <Field label={label}><input className="input" value={s[k]} onChange={(e) => set({ ...s, [k]: e.target.value })} /></Field>;
   const num = (k: 'discount_limit_pct' | 'min_dp_pct', label: string) => <Field label={label}><input className="input mono" type="number" min="0" max="100" value={s[k]} onChange={(e) => set({ ...s, [k]: Number(e.target.value) })} /></Field>;
-  return (
+  const approvalOn = pos.settings.credit_approval !== false;
+  const setApproval = async (active: boolean) => {
+    if (active === approvalOn) return;
+    try { await write('credit_approval', { active }); toast(`Persetujuan Owner ${active ? 'diaktifkan' : 'dinonaktifkan'}`); } catch (e: any) { toast(e.message, 'error'); }
+  };
+  return (<>
+    <div className="card pad narrow"><h2>Persetujuan DP / Bayar Nanti</h2>
+      <div className="field"><span>Persetujuan Owner</span><div className="seg wide">
+        {([[true, 'Aktif'], [false, 'Nonaktif']] as const).map(([v, label]) => <button type="button" key={label} aria-pressed={approvalOn === v} className={approvalOn === v ? 'on' : ''} onClick={() => setApproval(v)}>{label}</button>)}</div></div>
+      <p className="muted small">{approvalOn ? 'Setiap transaksi DP dan Bayar Nanti dari Admin/Kasir menunggu persetujuan Owner.' : 'Admin/Kasir dapat memproses DP dan Bayar Nanti tanpa persetujuan. DP minimum hanya menjadi saran.'} Berlaku langsung tanpa tombol Simpan.</p></div>
     <div className="card pad narrow"><h2>Profil toko & batasan</h2>
       <div className="two">{text('store_name', 'Nama toko')}{text('tagline', 'Keterangan')}{text('address', 'Alamat')}{text('phone', 'Telepon')}
         {num('discount_limit_pct', 'Batas diskon Admin/Kasir (%)')}{num('min_dp_pct', 'DP minimum (%)')}
         <Field label="Batas pengeluaran Kasir"><Money value={s.cashier_expense_limit} onChange={(v) => set({ ...s, cashier_expense_limit: v })} /></Field></div>
       <p className="muted small">Logo, ucapan, ukuran kertas, dan isi struk diatur di tab Struk.</p>
       <Action run={async () => { await write('settings', { ...s, paper_mm: pos.settings.paper_mm, footer: pos.settings.footer }); toast('Pengaturan disimpan'); }}>Simpan</Action></div>
-  );
+  </>);
 }
 
 function Users() {

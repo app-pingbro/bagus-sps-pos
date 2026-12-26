@@ -73,6 +73,8 @@ function Shell({ onLogout }: { onLogout: () => void }) {
     return () => { document.removeEventListener('visibilitychange', f); clearInterval(t); };
   }, [reload]);
   useEffect(() => setMenu(false), [path]);
+  // masuk ke Kasir: ambil kategori dan pengaturan terbaru dari server
+  useEffect(() => { if (path === '/kasir') reload(); }, [path, reload]);
   useEffect(() => { if (pos) document.documentElement.dataset.theme = pos.me.dark ? 'dark' : 'light'; }, [pos?.me.dark]);
   useEffect(() => {
     (async () => {

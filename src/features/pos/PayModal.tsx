@@ -112,13 +112,17 @@ export function PayModal({ cart, customer, online, onClose, onDone }: { cart: Ca
   return (
     <Modal title="Pembayaran Transaksi" sub={customer?.name} onClose={onClose} footer={<>
       <button type="button" className="btn" onClick={onClose}>Batal</button>
-      {approval ? <><span className="muted">Menunggu persetujuan Owner…</span><button type="button" className="btn" onClick={() => { setApproval(null); locked.current = false; setBusy(false); }}>Ubah Pembayaran</button></> :
+      {approval && !needReasons.length ? <button type="button" className="btn primary lg" disabled={busy} onClick={async () => {
+          setBusy(true);
+          try { const sale = approval.snapshot; setApproval(null); await finish(sale); } catch (e: any) { toast(e.message, 'error'); setBusy(false); }
+        }}>Selesaikan Transaksi</button> :
+      approval ? <><span className="muted">Menunggu persetujuan Owner…</span><button type="button" className="btn" onClick={() => { setApproval(null); locked.current = false; setBusy(false); }}>Ubah Pembayaran</button></> :
         <button type="button" className="btn primary lg" disabled={!!problem || offlineBlock || busy} onClick={submit}>
           {needReasons.length ? <><Send size={18} /> Ajukan Persetujuan</> : 'Selesaikan Transaksi'}</button>}
     </>}>
       <div className="totalbox"><div><span>Total Transaksi</span><b className="mono">{rp(t.total)}</b></div>
-        <div><span>Minimal DP ({pos.settings.min_dp_pct}%)</span><b className="mono sm">{rp(minDp)}</b></div></div>
-      {approval && <div className="alert amber"><ShieldAlert size={18} /><span>Pengajuan sudah dikirim. Transaksi selesai otomatis setelah Owner menyetujui. Jendela ini boleh ditutup, lalu dibuka lagi tanpa mengubah keranjang.</span></div>}
+        <div><span>{pos.settings.credit_approval === false ? 'DP disarankan' : 'Minimal DP'} ({pos.settings.min_dp_pct}%)</span><b className="mono sm">{rp(minDp)}</b></div></div>
+      {approval && needReasons.length > 0 && <div className="alert amber"><ShieldAlert size={18} /><span>Pengajuan sudah dikirim. Transaksi selesai otomatis setelah Owner menyetujui. Jendela ini boleh ditutup, lalu dibuka lagi tanpa mengubah keranjang.</span></div>}
       <fieldset disabled={!!approval}>
         <div className="field"><span>Jenis Pembayaran</span><div className="seg wide">
           {([['now', 'Bayar Sekarang'], ['later', 'Bayar Nanti']] as const).map(([v, label]) => <button type="button" key={v} className={kind === v ? 'on' : ''} onClick={() => chooseKind(v)}>{label}</button>)}</div></div>
@@ -147,6 +151,7 @@ export function PayModal({ cart, customer, online, onClose, onDone }: { cart: Ca
       <div className="sum"><span className="muted">{later ? 'Uang Muka / DP' : 'Dibayar'}</span><b className="mono">{rp(paid)}</b></div>
       <div className="sum"><span className="muted">Sisa Tagihan{later && due > 0 ? ' (piutang)' : ''}</span><b className="mono">{rp(due)}</b></div>
       <div className="sum"><span className="muted">Status Pembayaran</span><Badge value={payStatus} tone={payStatus === 'Lunas' ? 'green' : payStatus === 'DP' ? 'amber' : 'red'} /></div>
+      {due > 0 && <div className="sum"><span className="muted">Persetujuan Owner</span>{needReasons.length ? <Badge value={approval ? 'Menunggu persetujuan' : 'Diperlukan'} tone="amber" /> : <Badge value="Tidak diperlukan" tone="green" />}</div>}
       {problem && <div className="alert red" role="alert"><AlertTriangle size={16} /><span>{problem}</span></div>}
       {needReasons.length > 0 && !approval && <div className="alert amber"><ShieldAlert size={18} /><div><b>Perlu persetujuan Owner</b>{needReasons.map((r) => <div key={r}>{r}</div>)}
         {offlineBlock && <div><b>Tidak tersedia saat offline.</b></div>}</div></div>}
