@@ -15,6 +15,7 @@ import { day, fDate, fDateTime, qty, rp } from '../lib/format';
 import type { Product } from '../lib/types';
 
 const TABS = ['Produk', 'Pembelian', 'Opname & Penyesuaian', 'Pergerakan', 'Kategori'] as const;
+import { Categories } from '../features/stock/Categories';
 
 export default function Stock() {
   const { pos } = usePos();
@@ -24,7 +25,6 @@ export default function Stock() {
   const [edit, setEdit] = useState<Product | 'new' | null>(null);
   const [buy, setBuy] = useState(false);
   const [pay, setPay] = useState<any>(null);
-  const [cat, setCat] = useState('');
   const [importing, setImporting] = useState(false);
   const { data } = useData('stock');
   const exportAll = async () => {
@@ -53,9 +53,7 @@ export default function Stock() {
       {tab === 'Opname & Penyesuaian' && <Adjust blocked={!online || pending > 0} />}
       {tab === 'Pergerakan' && <div className="card"><Table loading={!data} head={['Waktu', 'Produk', 'Jenis', 'Jumlah', 'Catatan']}
         rows={(data?.movements ?? []).map((m: any) => ({ key: String(m.id), cells: [fDateTime(m.created_at), m.name, m.type, <b className="mono">{m.qty > 0 ? '+' : ''}{pcs(m.qty, Number(m.size || 1))}{m.skip && <small className="muted"> (unlimited)</small>}</b>, m.note] }))} /></div>}
-      {tab === 'Kategori' && <div className="card pad"><div className="row"><input className="input" placeholder="Kategori baru" aria-label="Kategori baru" value={cat} onChange={(e) => setCat(e.target.value)} />
-        <Action disabled={!cat.trim()} run={async () => { await write('category', { name: cat }); setCat(''); toast('Kategori disimpan'); }}>Tambah</Action></div>
-        {pos.categories.map((c) => <div className="sum" key={c.id}><span>{c.name}</span><span className="muted">{pos.products.filter((p) => !p.archived && p.category_id === c.id).length} produk</span></div>)}</div>}
+      {tab === 'Kategori' && <Categories />}
       {edit && (edit === 'new' || data) && <ProductForm product={edit === 'new' ? null : edit} costs={data?.costs ?? {}} onClose={() => setEdit(null)} />}
       {importing && data && <ImportModal costs={data.costs} onClose={() => setImporting(false)} />}
       {buy && data && <PurchaseForm suppliers={data.suppliers} onClose={() => setBuy(false)} />}

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, ScanBarcode, Trash2, Plus, Minus, User, AlertTriangle, CreditCard, ChevronUp, X } from 'lucide-react';
 import { usePos } from '../App';
 import { Field, Money, toast } from '../components/ui';
@@ -9,6 +9,7 @@ import { useStatus } from '../lib/store';
 import type { CartLine, Product, Receipt } from '../lib/types';
 import { EMPTY, type Cart, type PickedCustomer } from '../features/pos/cartState';
 import { Thumb } from '../features/pos/Thumb';
+import { CategoryBar } from '../features/pos/CategoryBar';
 import { CustomerModal } from '../features/pos/CustomerModal';
 import { Scanner } from '../features/pos/Scanner';
 import { PayModal } from '../features/pos/PayModal';
@@ -29,6 +30,8 @@ export default function Pos() {
   const search = useRef<HTMLInputElement>(null);
 
   const catName = (id: string | null) => pos.categories.find((c) => c.id === id)?.name ?? '';
+  // kategori yang sedang dipilih bisa saja baru dihapus dari Manajemen Stok
+  useEffect(() => { if (cat && !pos.categories.some((c) => c.id === cat)) setCat(''); }, [pos.categories, cat]);
   const list = useMemo(() => {
     const n = q.trim().toLowerCase();
     return pos.products.filter((p) => p.active && (!cat || p.category_id === cat) && (!n || `${p.name} ${p.sku} ${p.barcode ?? ''} ${catName(p.category_id)}`.toLowerCase().includes(n)));
@@ -88,10 +91,7 @@ export default function Pos() {
               onKeyDown={(e) => { if (e.key === 'Enter' && q.trim() && !scanned(q.trim()) && cards.length === 1) { const c = cards[0]; if (c.variants) setPicking(c.p.group_id!); else { add(c.p); setQ(''); } } }} /></div>
           <button type="button" className="btn" onClick={() => setModal('scan')}><ScanBarcode size={18} /> <span className="hide-sm">Scan</span></button>
         </div>
-        <div className="chips">
-          <button type="button" className={`chip ${!cat ? 'on' : ''}`} onClick={() => setCat('')}>Semua</button>
-          {pos.categories.map((c) => <button type="button" key={c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => setCat(c.id)}>{c.name}</button>)}
-        </div>
+        <CategoryBar items={pos.categories} value={cat} onChange={setCat} />
         {!list.length && <div className="empty">Tidak ada produk yang cocok.</div>}
         <div className="grid-products">
           {cards.slice(0, 120).map(({ p, variants }) => {

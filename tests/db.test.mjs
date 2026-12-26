@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -431,6 +431,24 @@ await t('QA: produk terjual & terlaris sudah dikurangi retur', async () => {
   await write('return', { sale_id: s.id, mode: 'uang', account_id: cash, reason: 'x', lines: [{ item_id: d.items[0].id, qty: 1, restock: false }] });
   assert.equal(await sold() - s0, 2 * Number(prod('PLS-MGT-1K').units[0].factor));
   assert.ok(await top() - t0 <= 224000);
+});
+
+await t('Kategori: tambah, ubah, hapus tanpa menghapus produk', async () => {
+  await as('owner'); await write('category', { name: '  Uji   Kategori ' });
+  const find = async (n) => (await read('pos')).categories.find((c) => c.name === n);
+  const c = await find('Uji Kategori'); assert.ok(c);
+  await assert.rejects(write('category', { name: 'uji kategori' }), /sudah dipakai/);
+  await assert.rejects(write('category', { op: 'rename', id: c.id, name: 'TINTA' }), /sudah dipakai/);
+  await write('category', { op: 'rename', id: c.id, name: 'Uji Baru' }); assert.ok(await find('Uji Baru'));
+  const pid = (await read('pos')).products[0].id;
+  await db.query('update app.products set category_id=$1 where id=$2', [c.id, pid]);
+  const total = (await read('pos')).products.length;
+  assert.equal((await write('category', { op: 'delete', id: c.id })).products, 1);
+  const after = await read('pos');
+  assert.equal(after.products.length, total); assert.equal(after.products.find((p) => p.id === pid).category_id, null); assert.equal(await find('Uji Baru'), undefined);
+  await as('cashier');
+  await assert.rejects(write('category', { name: 'x' }), /berhak/);
+  await assert.rejects(write('category', { op: 'delete', id: after.categories[0].id }), /berhak/);
 });
 
 console.log(pass, 'uji lulus');

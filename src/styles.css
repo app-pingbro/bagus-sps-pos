@@ -37,6 +37,9 @@ input.input.mono{font-family:var(--mono)}.input.big{font-size:18px;font-weight:7
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;max-width:100%}
 .chip{flex:none;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font-size:12px;font-weight:600;border-bottom:3px solid var(--border)}
 .chip.on{background:var(--sidebar);border-color:var(--sidebar);border-bottom-color:var(--primary);color:#fff}
+.catbar{display:flex;align-items:center;gap:8px;min-width:0}.catbar .chips{flex:1;min-width:0;flex-wrap:nowrap;user-select:none;overscroll-behavior-x:contain}.catbar .chip{white-space:nowrap}
+.cat-arrow{flex:none;width:32px;height:40px;margin-bottom:4px;display:grid;place-items:center;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text)}.cat-arrow:disabled{opacity:.35;cursor:default}
+.cat-row{align-items:center}
 .seg{display:inline-flex;gap:4px;padding:4px;border-radius:10px;background:var(--subtle)}.seg.wide{display:flex;flex-wrap:wrap}
 .seg button{flex:1;min-height:40px;padding:0 14px;border:0;border-bottom:3px solid transparent;border-radius:8px;background:transparent;font-weight:600;font-size:12px}
 .seg button.on{background:var(--sidebar);color:#fff;border-bottom-color:var(--primary)}
