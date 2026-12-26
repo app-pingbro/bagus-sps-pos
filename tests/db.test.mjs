@@ -521,8 +521,15 @@ await t('reset data uji: wajib backup & konfirmasi, master utuh, bisa dipulihkan
   await db.exec("insert into app.audit_logs(action) values ('susulan')");
   await assert.rejects(db.exec(go), /berubah sejak backup/);
   await db.exec('drop schema backup_reset cascade'); await db.exec(sql('2_backup'));
-  const full = await snap(trx);
+  let full = await snap(trx);
+  const expected = await one(`select s.product_id, s.qty - coalesce((select sum(m.qty) from app.stock_movements m where m.product_id = s.product_id and m.type in ('penjualan','retur','pembatalan') and not m.skip_stock), 0) qty from app.product_stock s order by 1`);
   await db.exec(go);
+  assert.deepEqual(await one('select product_id, qty from app.product_stock order by 1'), expected);
+  await db.exec(sql('4_pulihkan'));
+  assert.deepEqual(await snap(master), before);
+  await db.exec('drop schema backup_reset cascade'); await db.exec(sql('2_backup'));
+  full = await snap(trx);
+  await db.exec(go.replace("stok text := 'kembalikan'", "stok text := 'pertahankan'"));
   assert.deepEqual(await snap(master), before);
   const after = await snap(trx);
   for (const x of trx) if (!['stock_movements','audit_logs'].includes(x)) assert.equal(after[x].length, 0, x);
@@ -535,7 +542,7 @@ await t('reset data uji: wajib backup & konfirmasi, master utuh, bisa dipulihkan
   assert.deepEqual(await snap(master), before);
   await db.exec(sql('2_backup').replace(/backup_reset/g, 'backup_lain'));
   await db.exec('drop schema backup_reset cascade'); await db.exec(sql('2_backup'));
-  await db.exec(go.replace("stok text := 'pertahankan'", "stok text := 'nol'"));
+  await db.exec(go.replace("stok text := 'kembalikan'", "stok text := 'nol'"));
   assert.equal((await one('select count(*)::int c from app.product_stock where qty <> 0'))[0].c, 0);
   await as('cashier'); await write('sale', sale('PLS-MGT-1K', 1, 112000, 112000, { customer_id: cust }));
   await assert.rejects(db.exec(sql('4_pulihkan')), /Sudah ada data baru/);

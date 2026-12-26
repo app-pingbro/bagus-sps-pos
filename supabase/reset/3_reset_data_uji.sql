@@ -3,13 +3,13 @@
 do $$
 declare
   konfirmasi text := '';              -- isi: HAPUS DATA UJI
-  stok text := 'pertahankan';         -- 'pertahankan' = angka stok tetap; 'nol' = semua stok menjadi 0
+  stok text := 'kembalikan';          -- 'kembalikan' = barang yang terjual saat uji ditambahkan lagi; 'pertahankan' = angka tetap; 'nol' = semua 0
   hapus text[] := array['wa_queue','sale_item_costs','sale_items','sale_payments','sale_returns','sales','purchase_items','purchase_payments','purchases','stock_movements','stock_opnames','cash_entries','cash_audits','approvals','sync_reviews','requests','audit_logs'];  -- urut sesuai foreign key
   simpan text[] := array['profiles','settings','devices','categories','products','product_groups','product_units','price_history','product_costs','product_stock','customers','suppliers','accounts','expense_categories','wa_config'];
   t text; n bigint; beda bigint; awal jsonb := '{}'; dihapus jsonb := '{}';
 begin
   if konfirmasi <> 'HAPUS DATA UJI' then raise exception 'Belum dikonfirmasi: tidak ada yang dihapus.'; end if;
-  if stok not in ('pertahankan','nol') then raise exception 'Pilihan stok tidak dikenal'; end if;
+  if stok not in ('kembalikan','pertahankan','nol') then raise exception 'Pilihan stok tidak dikenal'; end if;
   select string_agg(tablename, ', ') into t from pg_tables where schemaname = 'app' and not (tablename = any(hapus || simpan));
   if t is not null then raise exception 'Ada tabel yang belum diperiksa: %', t; end if;
   for t in select tablename from pg_tables where schemaname = 'app' loop execute format('lock table app.%I in exclusive mode', t); end loop;
@@ -23,6 +23,12 @@ begin
     if to_regclass('app.' || t) is not null then execute format('select count(*) from app.%I', t) into n; awal := awal || jsonb_build_object(t, n); end if;
   end loop;
 
+  -- angka stok akhir dihitung SEBELUM riwayat pergerakan dihapus
+  create temp table _stok on commit drop as
+    select s.product_id, s.qty - case when stok = 'kembalikan' then coalesce((select sum(m.qty) from app.stock_movements m
+        where m.product_id = s.product_id and m.type in ('penjualan','retur','pembatalan') and not m.skip_stock), 0) else 0 end as qty
+    from app.product_stock s;
+
   foreach t in array hapus loop
     if to_regclass('app.' || t) is null then continue; end if;
     execute format('select count(*) from app.%I', t) into n;
@@ -32,12 +38,9 @@ begin
   end loop;
 
   -- stok: satu catatan "stok awal" per produk supaya riwayat cocok dengan angka stok
-  if stok = 'pertahankan' then
-    create temp table _stok on commit drop as select product_id, qty from app.product_stock where qty <> 0;
-    update app.product_stock set qty = 0 where qty <> 0;
-    insert into app.stock_movements(product_id, qty, type, note) select product_id, qty, 'stok awal', 'Stok awal setelah reset data uji' from _stok;
-  else
-    update app.product_stock set qty = 0 where qty <> 0;
+  update app.product_stock set qty = 0 where qty <> 0;
+  if stok <> 'nol' then
+    insert into app.stock_movements(product_id, qty, type, note) select product_id, qty, 'stok awal', 'Stok awal setelah reset data uji' from _stok where qty <> 0;
   end if;
 
   foreach t in array simpan loop
