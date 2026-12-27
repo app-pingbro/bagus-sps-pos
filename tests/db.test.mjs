@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'migrations/0014_wa_invoice.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'migrations/0014_wa_invoice.sql', 'migrations/0015_unlimited_single.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -377,6 +377,37 @@ await t('stok unlimited: terjual tercatat tapi stok tetap; dimatikan kembali ber
   await save(p, { unlimited: true });
   await as('owner'); await write('void', { sale_id: b.id, reason: 'uji', account_id: cash });
   assert.equal(await stock('JS-A3'), 10);
+});
+
+await t('stok unlimited produk tanpa varian (jasa): tanpa stok awal, penjualan tidak mengurangi, riwayat lama utuh', async () => {
+  const unit = [{ name: 'pcs', factor: 1, price_retail: 25000, price_wholesale: 25000 }];
+  const base = { sku: 'JASA-1', barcode: '', name: 'Jasa Sablon', category_id: '', description: '', base_unit: 'pcs', image_path: null, active: true, units: unit };
+  await as('owner'); const { id } = await write('product', { ...base, unlimited: true, min_stock: 0, opening_stock: 0, cost: 0 });
+  const moves = async () => { await db.exec('reset role'); return (await db.query('select type, qty::float8 qty, skip_stock from app.stock_movements where product_id=$1 order by created_at', [id])).rows; };
+  const get = async () => (await list()).find((x) => x.sku === 'JASA-1');
+  let p = await get(); assert.deepEqual([p.unlimited, p.group_id, Number(p.stock)], [true, null, 0]);
+  assert.deepEqual(await moves(), []);
+  const sell = async () => { await as('cashier'); pos = await read('pos'); await write('sale', sale('JASA-1', 4, 25000, 100000)); };
+  await sell(); assert.equal(await stock('JASA-1'), 0);
+  const before = await moves(); assert.deepEqual(before, [{ type: 'penjualan', qty: -4, skip_stock: true }]);
+  // ubah produk: matikan lalu nyalakan lagi; pergerakan lama tidak berubah
+  await as('owner'); p = await get(); await write('product', { ...base, id, units: p.units, unlimited: false, min_stock: 2 });
+  assert.deepEqual(await moves(), before);
+  await as('owner'); await write('stock', { kind: 'masuk', product_id: id, qty: 10, note: 'isi' });
+  await sell(); assert.equal(await stock('JASA-1'), 6);
+  await as('owner'); p = await get(); await write('product', { ...base, id, units: p.units, unlimited: true, min_stock: 2 });
+  await sell(); assert.equal(await stock('JASA-1'), 6);
+  // simpan tanpa kolom unlimited (klien lama / impor) tidak mengubah pengaturan
+  await as('owner'); p = await get(); await write('product', { ...base, id, units: p.units, min_stock: 2 });
+  assert.equal((await get()).unlimited, true);
+});
+
+await t('varian dijadikan produk tunggal tetap bisa unlimited', async () => {
+  const v = (o) => ({ variant: 'A', sku: 'GRP-A', price_retail: 1000, price_wholesale: 1000, cost: 0, stock: 0, ...o });
+  await as('owner'); await group({ name: 'Grup Uji', variants: [v({}), v({ variant: 'B', sku: 'GRP-B' })] });
+  let all = await list(); const a = all.find((x) => x.sku === 'GRP-A'), b = all.find((x) => x.sku === 'GRP-B');
+  await as('owner'); await group({ group_id: a.group_id, single: true, name: 'Grup Uji', remove: [b.id], variants: [v({ id: a.id, variant: '', unlimited: true })] });
+  all = await list(); const now = all.find((x) => x.sku === 'GRP-A'); assert.deepEqual([now.unlimited, now.group_id], [true, null]);
 });
 
 await t('pengaturan struk hanya Owner; tersimpan dan terbaca semua peran', async () => {

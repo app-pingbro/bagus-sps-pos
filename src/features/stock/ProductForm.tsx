@@ -1,5 +1,5 @@
 import { Fragment, useRef, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Infinity as InfinityIcon } from 'lucide-react';
 import { usePos } from '../../App';
 import { write } from '../../lib/store';
 import { backend } from '../../lib/backend';
@@ -28,8 +28,9 @@ export function ProductForm({ product, costs, onClose }: { product: Product | nu
   // kolom opsional yang kosong: stok minimum = 0, harga grosir = harga jual
   const payload = () => ({ ...p,
     units: p.units.map((u: any) => ({ ...u, name: u.name || String(p.base_unit).trim(), price_wholesale: u.price_wholesale || u.price_retail })),
-    min_stock: product && sizeNow === pcsSize(product) && min === toPcs(product.min_stock, sizeNow) ? product.min_stock : fromPcs(min ?? 0, sizeNow),
-    ...(product ? {} : { opening_stock: fromPcs(p.opening_stock, sizeNow), cost: p.cost / sizeNow }) });
+    unlimited: !!p.unlimited,
+    min_stock: p.unlimited ? product?.min_stock ?? 0 : product && sizeNow === pcsSize(product) && min === toPcs(product.min_stock, sizeNow) ? product.min_stock : fromPcs(min ?? 0, sizeNow),
+    ...(product ? {} : { opening_stock: p.unlimited ? 0 : fromPcs(p.opening_stock, sizeNow), cost: p.cost / sizeNow }) });
   const unit = (i: number, v: object) => set({ ...p, units: p.units.map((u: any, j: number) => (j === i ? { ...u, ...v } : u)) });
   const text = (k: string, label: string, required = false) => <Checked label={label} required={required} error={errors[k]}><input className="input" autoComplete="off" value={p[k] ?? ''} onChange={(e) => set({ ...p, [k]: e.target.value })} /></Checked>;
   // nonaktifkan varian hanya bila tersisa satu
@@ -70,11 +71,15 @@ export function ProductForm({ product, costs, onClose }: { product: Product | nu
         <Field label="Kategori"><select className="input" value={p.category_id} onChange={(e) => set({ ...p, category_id: e.target.value })}><option value="">—</option>{pos.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
         {!hasVariants && !product?.group_id && <>
         <Checked label="Satuan dasar" required hint="gram, ml, meter, atau pcs" error={errors.base_unit}><input className="input" autoComplete="off" value={p.base_unit} disabled={!!product} onChange={(e) => set({ ...p, base_unit: e.target.value })} /></Checked>
-        <Checked label="Stok minimum (pcs)" hint={sizeNow === 1 ? undefined : `1 pcs = ${qty(sizeNow)} ${p.base_unit} `}><NumberInput value={min} onChange={setMin} /></Checked>
+        {!p.unlimited && <Checked label="Stok minimum (pcs)" hint={sizeNow === 1 ? undefined : `1 pcs = ${qty(sizeNow)} ${p.base_unit} `}><NumberInput value={min} onChange={setMin} /></Checked>}
         {!product && <><Checked label="Harga modal per PCS" required error={errors.cost}><NumberInput money value={p.cost} onChange={(v) => set({ ...p, cost: v })} /></Checked>
-          <Checked label="Stok awal (pcs)" required error={errors.opening_stock}><NumberInput value={p.opening_stock} onChange={(v) => set({ ...p, opening_stock: v })} /></Checked></>}
+          {!p.unlimited && <Checked label="Stok awal (pcs)" required error={errors.opening_stock}><NumberInput value={p.opening_stock} onChange={(v) => set({ ...p, opening_stock: v })} /></Checked>}</>}
         </>}
       </div>
+      {!grouped && <div className="unlimited-row">
+        <button type="button" className={`btn unlimited ${p.unlimited ? 'on' : ''}`} aria-pressed={!!p.unlimited} onClick={() => set({ ...p, unlimited: !p.unlimited })}><InfinityIcon size={16} /> Stok Unlimited: {p.unlimited ? 'Aktif' : 'Nonaktif'}</button>
+        <small className="muted">{p.unlimited ? 'Penjualan tidak mengurangi stok. Stok awal dan stok minimum tidak perlu diisi.' : 'Aktifkan untuk jasa atau produk yang stoknya tidak perlu dihitung.'}</small>
+      </div>}
       {product && !hasVariants && !product.group_id && <p className="muted small">Harga modal rata-rata saat ini: {rp(Number(cost ?? 0) * sizeNow)} per pcs. Berubah otomatis lewat pembelian.</p>}
       {text('description', 'Deskripsi')}
       <FilePick label="Foto produk" hint="Dikompres otomatis" name={p.image_path ? 'Foto terpasang' : undefined} onPick={async (f) => {

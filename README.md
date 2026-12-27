@@ -13,7 +13,7 @@ Mode demo memakai SQL yang sama dengan produksi. Jangan dipakai untuk transaksi 
 ### 1. Supabase
 1. Buat proyek baru (region Singapore). Untuk operasional, PRD menyarankan paket Pro.
 2. Authentication → Sign In / Providers: **matikan** "Allow new users to sign up".
-3. SQL Editor: jalankan berurutan `supabase/migrations/0001` sampai `0014`. Berkas `demo_*.sql` **jangan** dijalankan.
+3. SQL Editor: jalankan berurutan `supabase/migrations/0001` sampai `0015`. Berkas `demo_*.sql` **jangan** dijalankan.
 4. Authentication → Users → Add user (centang Auto Confirm) untuk email Owner.
 5. Ganti email di `supabase/bootstrap_owner.sql`, lalu jalankan di SQL Editor.
 6. Edge Functions: deploy `manage-users` (`npx supabase functions deploy manage-users --project-ref <ref>`).
@@ -56,3 +56,7 @@ Piutang dan hutang lama belum punya impor; catat sebelum mulai dipakai atau mint
 3. Edge Functions → Secrets: tambah `FONNTE_TOKEN` (token perangkat dari fonnte.com). Jangan disimpan di GitHub atau Vercel.
 4. SQL Editor: jalankan `supabase/wa_cron.sql`.
 5. Aplikasi: Pengaturan → WhatsApp → Cek Perangkat, Kirim Tes, lalu aktifkan.
+
+## Stok Unlimited & tampilan HP
+
+Bila database sudah terpasang sampai `0014`, jalankan juga `supabase/migrations/0015_unlimited_single.sql` di SQL Editor (aman diulang).

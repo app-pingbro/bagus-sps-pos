@@ -115,7 +115,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
           <header className="topbar">
             <img className="m-logo" src="/icon.svg" alt="" width="28" height="28" />
             <h1>{title}</h1><span className="mono small muted date">{fDate(now, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })} · {fTime(now)}</span>
-            <Link to="/sinkron" className="pill" aria-label="Status sinkronisasi"><i className={status.online ? 'dot on' : 'dot'} />{status.online ? 'Online' : 'Offline'}
+            <Link to="/sinkron" className={`pill ${status.online && !status.pending && !status.review ? 'ok' : ''}`} aria-label="Status sinkronisasi"><i className={status.online ? 'dot on' : 'dot'} />{status.online ? 'Online' : 'Offline'}
               {(status.pending > 0 || status.review > 0) && <span className={`badge ${status.review ? 'red' : 'amber'}`}>{status.pending + status.review} antrean</span>}</Link>
             <button type="button" className="btn icon" aria-label="Segarkan data" onClick={() => { sync().then(() => { invalidate(); reload(); }); }}><RefreshCw size={18} className={status.syncing ? 'spin' : ''} /></button>
             <Link to="/notifikasi" className="btn icon bell" aria-label={`Notifikasi (${pos.notifications.length})`}><Bell size={18} />{pos.notifications.length > 0 && <i />}</Link>

@@ -8,7 +8,8 @@ import { amountOf, qty, rp } from '../lib/format';
 import { useStatus } from '../lib/store';
 import type { CartLine, Product, Receipt } from '../lib/types';
 import { EMPTY, type Cart, type PickedCustomer } from '../features/pos/cartState';
-import { Thumb } from '../features/pos/Thumb';
+import { CardMedia } from '../features/pos/CardMedia';
+import { UnlimitedBadge } from '../features/pos/UnlimitedBadge';
 import { CategoryBar } from '../features/pos/CategoryBar';
 import { CustomerModal } from '../features/pos/CustomerModal';
 import { Scanner } from '../features/pos/Scanner';
@@ -104,10 +105,11 @@ export default function Pos() {
             const name = variants ? groupName(p) : p.name;
             return (
               <button type="button" key={p.id} className={`product ${n ? 'picked' : ''} ${state}`} onClick={() => (variants ? setPicking(p.group_id!) : add(p))}>
-                <div className="thumb"><Thumb p={p} category={catName(p.category_id)} />
+                <CardMedia path={p.image_path} name={name}>
                   {n > 0 && <span className="count">{qty(n)}</span>}
-                  {state && <span className={`badge ${state === 'out' ? 'red' : 'amber'} tag`}>{state === 'out' ? 'Stok habis' : 'Stok menipis'}</span>}</div>
-                <b>{name}</b><span className="mono small muted">{variants ? `${variants.length} varian` : p.sku}</span>
+                  {state && <span className={`badge ${state === 'out' ? 'red' : 'amber'} tag`}>{state === 'out' ? 'Stok habis' : 'Stok menipis'}</span>}
+                  {!limited.length && <UnlimitedBadge className="tag" />}</CardMedia>
+                <span className="mono small muted">{variants ? `${variants.length} varian` : p.sku}</span>
                 <div className="price mono">{!u ? '—' : variants && Math.min(...prices) !== Math.max(...prices) ? `Mulai ${rp(Math.min(...prices))}` : rp(prices[0])}</div>
                 <span className="mono small stock">Stok: {endless ? 'Tak terbatas' : variants ? `${qty(variants.reduce((sum, x) => sum + Math.max(toPcs(x.stock, pcsSize(x)), 0), 0))} pcs` : u ? amountOf(stock / u.factor, u.name) : qty(stock)}</span>
               </button>);

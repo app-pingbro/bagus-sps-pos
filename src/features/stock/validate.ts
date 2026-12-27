@@ -16,7 +16,7 @@ export function validate(p: any, o: { isNew: boolean; grouped: boolean; variants
     need('base_unit', 'Satuan dasar', blank(p.base_unit));
     if (o.isNew) {
       need('cost', 'Harga modal per PCS', p.cost === null);
-      need('opening_stock', 'Stok awal', p.opening_stock === null);
+      if (!p.unlimited) need('opening_stock', 'Stok awal', p.opening_stock === null);
     }
     p.units.forEach((u: any, i: number) => {
       const at = p.units.length > 1 ? ` per ${u.name}` : '';
