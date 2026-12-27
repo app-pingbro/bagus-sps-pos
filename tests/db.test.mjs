@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'migrations/0014_wa_invoice.sql', 'migrations/0015_unlimited_single.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'migrations/0014_wa_invoice.sql', 'migrations/0015_unlimited_single.sql', 'migrations/0016_saldo_awal_import_pelanggan.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -408,6 +408,64 @@ await t('varian dijadikan produk tunggal tetap bisa unlimited', async () => {
   let all = await list(); const a = all.find((x) => x.sku === 'GRP-A'), b = all.find((x) => x.sku === 'GRP-B');
   await as('owner'); await group({ group_id: a.group_id, single: true, name: 'Grup Uji', remove: [b.id], variants: [v({ id: a.id, variant: '', unlimited: true })] });
   all = await list(); const now = all.find((x) => x.sku === 'GRP-A'); assert.deepEqual([now.unlimited, now.group_id], [true, null]);
+});
+
+const tool = async (a, p = {}) => (await db.query('select public.owner_tools($1,$2::jsonb) r', [a, JSON.stringify(p)])).rows[0].r;
+
+await t('saldo awal: hanya Owner, satu per akun, bisa diubah dengan riwayat, tidak dihitung ganda', async () => {
+  await as('admin'); await assert.rejects(tool('opening_get'), /AKSES/);
+  await as('owner'); const g = await tool('opening_get');
+  const [kas, bank] = [g.accounts.find((a) => a.type === 'cash'), g.accounts.find((a) => a.type === 'bank')];
+  const bal = async () => Object.fromEntries((await read('finance')).accounts.map((a) => [a.id, a.balance]));
+  const before = await bal(); const today = (await db.query('select app.day(now())::text d')).rows[0].d;
+  const date = g.first_entry && g.first_entry < today ? g.first_entry : today;
+  await assert.rejects(write('cash', { kind: 'opening', account_id: kas.id, amount: 5000, note: 'dobel' }), /sudah ada/);
+  await assert.rejects(tool('opening_set', { date: '2999-01-01', lines: [], note: 'x' }), /masa depan/);
+  await assert.rejects(tool('opening_set', { date, lines: [{ account_id: kas.id, amount: 3000000 }], note: '' }), /Alasan/);
+  await assert.rejects(tool('opening_set', { date, lines: [{ account_id: kas.id, amount: -1 }], note: 'x' }), /negatif/);
+  await tool('opening_set', { date, lines: [{ account_id: kas.id, amount: 3000000 }, { account_id: bank.id, amount: bank.amount }], note: 'hitung ulang' });
+  const after = await bal(); assert.equal(after[kas.id] - before[kas.id], 3000000 - kas.amount); assert.equal(after[bank.id], before[bank.id]);
+  const h = (await tool('opening_get')); assert.equal(h.accounts.find((a) => a.id === kas.id).amount, 3000000);
+  assert.deepEqual(h.history[0].data.lines.map((l) => [l.before, l.after]), [[kas.amount, 3000000]]); assert.equal(h.history[0].data.note, 'hitung ulang');
+  await assert.rejects(tool('opening_set', { date, lines: [{ account_id: kas.id, amount: 3000000 }], note: 'x' }), /Tidak ada perubahan/);
+  // audit: saldo awal di dalam periode masuk kolom Saldo Awal, bukan Masuk
+  await as('owner'); const audit = await write('audit', { from: date, lines: [{ account_id: kas.id, actual: after[kas.id] }] });
+  const l = audit.lines[0]; assert.equal(l.diff, 0); assert.equal(l.system, after[kas.id]);
+  await db.exec('reset role');
+  const sum = (await db.query("select coalesce(sum(amount),0)::int c from app.cash_entries where account_id=$1 and type<>'opening' and amount>0 and app.day(created_at)>=$2", [kas.id, date])).rows[0].c;
+  assert.deepEqual([l.opening, l.in], [3000000, sum]);
+  // bukan omzet/pendapatan
+  await as('owner'); const rep = (await read('report', { kind: 'keuangan', from: date, to: today })).summary;
+  assert.equal(rep['Pemasukan Lain'], (await db.query("select coalesce(sum(amount),0)::int c from app.cash_entries where type='income'")).rows[0].c);
+});
+
+await t('saldo awal: tanggal setelah transaksi pertama ditolak; baris ganda lama digabung', async () => {
+  await db.exec('reset role'); const acc = (await db.query("select id from app.accounts where type='qris'")).rows[0].id;
+  await db.query("insert into app.cash_entries(account_id,amount,type,note,created_at) values($1,100,'opening','a',now()),($1,200,'opening','b',now()),($1,50,'income','c',now()-interval '3 days')", [acc]);
+  await as('owner'); const today = (await db.query('select app.day(now())::text d')).rows[0].d;
+  await assert.rejects(tool('opening_set', { date: today, lines: [{ account_id: acc, amount: 500 }], note: 'x' }), /terhitung ganda/);
+  const first = (await tool('opening_get')).first_entry;
+  await tool('opening_set', { date: first, lines: [{ account_id: acc, amount: 500 }], note: 'gabung' });
+  await db.exec('reset role');
+  assert.deepEqual((await db.query("select amount::int a from app.cash_entries where account_id=$1 and type='opening' order by amount", [acc])).rows.map((r) => r.a), [0, 500]);
+});
+
+await t('impor pelanggan: lewati/perbarui duplikat WhatsApp, baris salah gagal, data lama utuh', async () => {
+  await as('owner'); const old = (await read('partners')).customers.find((c) => c.name === 'Sablon Maju Jaya');
+  const n = (await read('partners')).customers.length;
+  const rows = [{ row: 2, name: 'Toko Baru', phone: '81299988877', address: 'Jl. A', note: 'vip' }, { row: 3, name: 'Nama Lain', phone: '+62 812-3456-7890', address: '', note: 'dari excel' },
+    { row: 4, name: '', phone: '081200000001' }, { row: 5, name: 'Salah Nomor', phone: '123' }];
+  await as('cashier'); await assert.rejects(tool('customer_import', { rows, mode: 'skip' }), /AKSES/);
+  await as('admin'); let r = await tool('customer_import', { rows, mode: 'skip' });
+  assert.deepEqual([r.created, r.updated, r.skipped, r.failed.map((f) => f.row)], [1, 0, 1, [4, 5]]);
+  await as('owner'); let all = (await read('partners')).customers; assert.equal(all.length, n + 1);
+  assert.equal(all.find((c) => c.id === old.id).name, 'Sablon Maju Jaya'); assert.equal(all.find((c) => c.name === 'Toko Baru').phone, '081299988877');
+  r = await tool('customer_import', { rows, mode: 'update' }); assert.deepEqual([r.created, r.updated, r.skipped], [0, 2, 0]);
+  all = (await read('partners')).customers; const now = all.find((c) => c.id === old.id);
+  assert.deepEqual([all.length, now.name, now.note, now.address, now.price_type, now.total, now.phone], [n + 1, 'Nama Lain', 'dari excel', old.address, old.price_type, old.total, old.phone]);
+  // ubah lewat formulir tanpa kolom catatan tidak menghapus catatan
+  await write('partner', { type: 'customer', id: old.id, name: 'Sablon Maju Jaya', phone: old.phone, address: old.address, price_type: old.price_type });
+  assert.equal((await read('partners')).customers.find((c) => c.id === old.id).note, 'dari excel');
 });
 
 await t('pengaturan struk hanya Owner; tersimpan dan terbaca semua peran', async () => {

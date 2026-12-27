@@ -15,6 +15,7 @@ import s12 from '../../supabase/migrations/0012_categories.sql?raw';
 import s13 from '../../supabase/migrations/0013_credit_approval.sql?raw';
 import s14 from '../../supabase/migrations/0014_wa_invoice.sql?raw';
 import s15 from '../../supabase/migrations/0015_unlimited_single.sql?raw';
+import s16 from '../../supabase/migrations/0016_saldo_awal_import_pelanggan.sql?raw';
 import seed from '../../supabase/demo_seed.sql?raw';
 
 export async function create(): Promise<Backend> {
@@ -22,10 +23,10 @@ export async function create(): Promise<Backend> {
   const ready = await db.query<{ ok: boolean }>("select to_regclass('public.demo_ready') is not null ok");
   if (!ready.rows[0].ok) {
     await db.exec('drop schema if exists app cascade; drop schema if exists auth cascade;');
-    await db.exec([auth, s1, s2, s3, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, seed, 'create table public.demo_ready(x int);'].join('\n;\n'));
+    await db.exec([auth, s1, s2, s3, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, seed, 'create table public.demo_ready(x int);'].join('\n;\n'));
   }
   // fungsi dipasang ulang agar demo lama mendapat fungsi baru tanpa kehilangan data
-  else await db.exec([s8, s9, s10, s2, s3, s6, s7, s11, s12, s13, s14, s15].join('\n;\n'));
+  else await db.exec([s8, s9, s10, s2, s3, s6, s7, s11, s12, s13, s14, s15, s16].join('\n;\n'));
   // satu koneksi: set identitas + panggilan harus berurutan
   let chain: Promise<unknown> = Promise.resolve();
   const call = (sql: string, params: unknown[]) => {
@@ -57,6 +58,7 @@ export async function create(): Promise<Backend> {
     },
     async fileUrl(_b, path) { return files.get(path) ?? path; },
     wa: (a, p) => call('select public.wa_admin($1,$2::jsonb) r', [a, JSON.stringify(p)]),
+    tools: (a, p) => call('select public.owner_tools($1,$2::jsonb) r', [a, JSON.stringify(p)]),
     async waSend() { throw new ApiError('Mode demo: pesan tidak benar-benar dikirim'); },
     async manageUser(body: any) {
       if (body.action === 'reset') return;

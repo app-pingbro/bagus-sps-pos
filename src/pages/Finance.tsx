@@ -3,25 +3,28 @@ import { useSearchParams } from 'react-router-dom';
 import { usePos } from '../App';
 import { useData, useStatus, write } from '../lib/store';
 import { backend } from '../lib/backend';
+import { OpeningBalance } from '../features/finance/OpeningBalance';
 import { compress } from '../lib/image';
 import { Action, Badge, Field, FilePick, LoadError, Money, ProofLink, Table, Tabs, toast } from '../components/ui';
 import { toExcel, toPdf } from '../lib/export';
 import { PERIODS, addDays, day, fDateTime, range, rp, type Period } from '../lib/format';
 
 const uploadProof = async (f: File) => (await backend()).upload('proofs', `${crypto.randomUUID()}.jpg`, await compress(f));
-const KINDS: Record<string, string> = { expense: 'Pengeluaran', income: 'Pemasukan lain', transfer: 'Transfer antar akun', adjustment: 'Koreksi saldo', opening: 'Saldo awal' };
+const KINDS: Record<string, string> = { expense: 'Pengeluaran', income: 'Pemasukan lain', transfer: 'Transfer antar akun', adjustment: 'Koreksi saldo' };
+const entryType = (t: string) => (t === 'opening' ? 'Saldo awal' : t);
 
 export default function Finance() {
   const { pos } = usePos();
   const owner = pos.me.role === 'owner';
   const mgr = pos.me.role !== 'cashier';
   const [params, setParams] = useSearchParams();
-  const tabs = mgr ? ['Kas & Bank', 'Catat Kas', 'Laporan', 'Audit Kas'] : ['Catat Kas'];
+  const tabs = mgr ? ['Kas & Bank', 'Catat Kas', ...(owner ? ['Saldo Awal'] : []), 'Laporan', 'Audit Kas'] : ['Catat Kas'];
   const tab = tabs.includes(params.get('tab') ?? '') ? params.get('tab')! : tabs[0];
   return (
     <div className="stack">
       <Tabs items={tabs} value={tab} onChange={(v) => setParams({ tab: v })} />
       {tab === 'Catat Kas' && <Entry owner={owner} />}
+      {tab === 'Saldo Awal' && <OpeningBalance />}
       {tab === 'Kas & Bank' && <Balances />}
       {tab === 'Laporan' && <Reports />}
       {tab === 'Audit Kas' && <Audit />}
@@ -38,7 +41,7 @@ function Balances() {
       <div className="stats">{data.accounts.map((a: any) => <div className={`card stat ${a.type === 'cash' ? 'g' : a.type === 'bank' ? 'c' : 'm'}`} key={a.id}><div className="stat-head">{a.name}</div><b className="mono">{rp(a.balance)}</b><small className="muted">Saldo berjalan</small></div>)}</div>
       <Tabs items={PERIODS.slice(0, 5) as unknown as Period[]} value={period} onChange={setPeriod} />
       <div className="card"><Table head={['Waktu', 'Akun', 'Jenis', 'Keterangan', 'Nominal', 'Bukti']}
-        rows={data.entries.map((e: any) => ({ key: e.id, cells: [fDateTime(e.created_at), e.account, e.type, e.note, <b className={`mono ${e.amount < 0 ? 'red' : 'green'}`}>{rp(e.amount)}</b>, <ProofLink path={e.proof_path} />] }))} /></div>
+        rows={data.entries.map((e: any) => ({ key: e.id, cells: [fDateTime(e.created_at), e.account, entryType(e.type), e.note, <b className={`mono ${e.amount < 0 ? 'red' : 'green'}`}>{rp(e.amount)}</b>, <ProofLink path={e.proof_path} />] }))} /></div>
       {data.entries.length >= 300 && <small className="muted">Daftar menampilkan 300 catatan terbaru. Saldo tetap menghitung semuanya; daftar lengkap ada di Laporan Keuangan.</small>}
     </>
   );
@@ -48,7 +51,7 @@ function Entry({ owner }: { owner: boolean }) {
   const { pos } = usePos();
   const { online } = useStatus();
   const role = pos.me.role;
-  const kinds = owner ? ['expense', 'income', 'transfer', 'adjustment', 'opening'] : role === 'admin' ? ['expense', 'adjustment'] : ['expense'];
+  const kinds = owner ? ['expense', 'income', 'transfer', 'adjustment'] : role === 'admin' ? ['expense', 'adjustment'] : ['expense'];
   const init = () => ({ kind: 'expense', account_id: pos.accounts[0]?.id, to_account_id: pos.accounts[1]?.id, category_id: pos.expense_categories[0]?.id, amount: 0, fee: 0, note: '', proof_path: '' });
   const [f, set] = useState(init);
   const [sign, setSign] = useState(1);
@@ -83,7 +86,8 @@ function Reports() {
   const [kind, setKind] = useState('penjualan');
   const [period, setPeriod] = useState<Period>('Bulan Ini');
   const [custom, setCustom] = useState({ from: day(), to: day() });
-  const { data, loading, error, reload } = useData('report', { kind, ...range(period, custom) });
+  const { data: raw, loading, error, reload } = useData('report', { kind, ...range(period, custom) });
+  const data = raw && kind === 'keuangan' ? { ...raw, rows: raw.rows.map((r: any) => ({ ...r, Jenis: entryType(r.Jenis) })) } : raw;
   const cols = Object.keys(data?.rows[0] ?? {});
   return (
     <>

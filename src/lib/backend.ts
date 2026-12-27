@@ -19,6 +19,8 @@ export interface Backend {
   /** Notifikasi WhatsApp: pengaturan & antrean (database) dan pengirim (Edge Function). */
   wa(action: string, payload: object): Promise<any>;
   waSend(body: object): Promise<any>;
+  /** Saldo awal dan impor pelanggan (online saja). */
+  tools(action: string, payload: object): Promise<any>;
 }
 
 const env = (import.meta as any).env;

@@ -1,11 +1,12 @@
 import { wa } from '../features/wa/api';
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, RotateCcw } from 'lucide-react';
+import { Plus, Pencil, Trash2, RotateCcw, Upload } from 'lucide-react';
 import { usePos } from '../App';
 import { useData, useStatus, write } from '../lib/store';
 import { Action, Badge, Field, LoadError, Modal, Table, Tabs, toast } from '../components/ui';
 import { fDateTime, rp } from '../lib/format';
 import { Detail } from './Sales';
+import { ImportCustomers } from '../features/partners/ImportCustomers';
 
 export default function Partners() {
   const { pos } = usePos();
@@ -14,6 +15,7 @@ export default function Partners() {
   const [tab, setTab] = useState<'Pelanggan' | 'Supplier'>('Pelanggan');
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<any>(null);
+  const [importing, setImporting] = useState(false);
   const { data, loading, error, reload } = useData('partners');
   const type = tab === 'Supplier' ? 'supplier' : 'customer';
   const [archived, setArchived] = useState(false);
@@ -32,6 +34,7 @@ export default function Partners() {
       {mgr && <Tabs items={['Pelanggan', 'Supplier'] as const} value={tab} onChange={setTab} />}
       <div className="toolbar"><input className="input grow" placeholder="Cari nama atau WhatsApp…" aria-label="Cari" value={q} onChange={(e) => setQ(e.target.value)} />
         {mgr && <label className="check"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Tampilkan arsip</label>}
+        {mgr && tab === 'Pelanggan' && <button type="button" className="btn" disabled={!online || !data} onClick={() => setImporting(true)}><Upload size={18} /> Import Customer</button>}
         <button type="button" className="btn primary" disabled={!online} onClick={() => setEdit({ name: '', phone: '', address: '', email: '', price_type: 'eceran' })}><Plus size={18} /> Tambah {tab}</button></div>
       {!data && !loading ? <LoadError error={error} onRetry={reload} /> :
         <div className="card"><Table loading={!data} head={['Nama', 'WhatsApp', ...(tab === 'Pelanggan' ? ['Tipe harga'] : ['Alamat']), tab === 'Pelanggan' ? 'Total pembelian' : 'Total belanja', tab === 'Pelanggan' ? 'Piutang' : 'Hutang', ...(mgr ? ['Aksi'] : [])]}
@@ -39,6 +42,7 @@ export default function Partners() {
             ? icon(`Aktifkan ${x.name}`, RotateCcw, () => act(x, 'restore'))
             : <>{icon(`Edit ${x.name}`, Pencil, () => setEdit(x))}{icon(`Hapus ${x.name}`, Trash2, () => act(x, 'delete'), 'danger')}</>}</span>] : [])] }))} /></div>}
       {edit && <PartnerModal type={type} value={edit} onClose={() => setEdit(null)} />}
+      {importing && data && <ImportCustomers existing={data.customers} onClose={() => { setImporting(false); reload(); }} />}
     </div>
   );
 }
@@ -67,7 +71,8 @@ function PartnerModal({ type, value, onClose }: { type: string; value: any; onCl
     <Modal wide title={value.id ? value.name : `Tambah ${type === 'supplier' ? 'Supplier' : 'Pelanggan'}`} onClose={onClose}
       footer={readOnly ? undefined : <><button type="button" className="btn" onClick={onClose}>Batal</button><Action disabled={!p.name.trim()} run={async () => { await write('partner', { ...p, type }); toast('Tersimpan'); onClose(); }}>Simpan</Action></>}>
       <div className="two">{input('name', 'Nama')}{input('phone', 'WhatsApp', 'tel')}{input('address', 'Alamat')}{input('email', 'Email (opsional)', 'email')}
-        {type === 'customer' && <Field label="Tipe harga"><select className="input" disabled={readOnly || pos.me.role === 'cashier'} value={p.price_type} onChange={(e) => set({ ...p, price_type: e.target.value })}><option value="eceran">Eceran</option><option value="grosir">Grosir</option></select></Field>}</div>
+        {type === 'customer' && <Field label="Tipe harga"><select className="input" disabled={readOnly || pos.me.role === 'cashier'} value={p.price_type} onChange={(e) => set({ ...p, price_type: e.target.value })}><option value="eceran">Eceran</option><option value="grosir">Grosir</option></select></Field>}
+        {type === 'customer' && input('note', 'Catatan (opsional)')}</div>
       {value.id && type === 'customer' && <WaContact id={value.id} readOnly={readOnly} />}
       {value.id && <><h3>Riwayat transaksi</h3><Table loading={!history.data} head={['Nomor', 'Waktu', 'Total', 'Dibayar', 'Sisa']}
         rows={(history.data ?? []).map((s: any) => ({ key: s.id, onClick: type === 'customer' ? () => setOpen(s.id) : undefined, cells: [<span className="mono small">{s.number}</span>, fDateTime(s.created_at), <span className="mono">{rp(s.total)}</span>, <span className="mono">{rp(s.paid)}</span>, <b className="mono">{rp(s.due)}</b>] }))} />

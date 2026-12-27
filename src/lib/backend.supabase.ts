@@ -45,6 +45,7 @@ export function create(url: string, key: string): Backend {
       return data.signedUrl;
     },
     wa: (action, payload) => rpc('wa_admin', { action, payload }, 20000),
+    tools: (action, payload) => rpc('owner_tools', { action, payload }, 30000),
     async waSend(body) {
       const { data, error } = await sb.functions.invoke('wa-send', { body });
       if (error) {
