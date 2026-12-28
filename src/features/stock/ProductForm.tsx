@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useRef, useState, useEffect } from 'react';
 import { AlertTriangle, Infinity as InfinityIcon } from 'lucide-react';
 import { usePos } from '../../App';
 import { write } from '../../lib/store';
@@ -12,7 +12,7 @@ import { VariantFields, blank, fromProduct, type Variant } from './VariantFields
 import { Checked, NumberInput } from './fields';
 import { autoSku, validate } from './validate';
 
-export function ProductForm({ product, costs, onClose }: { product: Product | null; costs: Record<string, number>; onClose: () => void }) {
+export function ProductForm({ product, costs, focusId, onClose }: { product: Product | null; costs: Record<string, number>; focusId?: string; onClose: () => void }) {
   const { pos } = usePos();
   const cost = product ? costs[product.id] : 0;
   const siblings = product?.group_id ? pos.products.filter((x) => x.group_id === product.group_id && !x.archived) : product ? [product] : [];
@@ -22,6 +22,15 @@ export function ProductForm({ product, costs, onClose }: { product: Product | nu
   const [tried, setTried] = useState(false);
   const form = useRef<HTMLDivElement>(null);
   const [p, set] = useState<any>(() => product ? { ...product, name: product.group_id ? groupName(product) : product.name, category_id: product.category_id ?? '' } : { sku: '', barcode: '', name: '', category_id: '', description: '', base_unit: 'pcs', image_path: null, active: true, cost: null, opening_stock: null, units: [{ name: '', factor: 1, price_retail: null, price_wholesale: null }] });
+  // dibuka dari baris varian: langsung ke varian itu
+  useEffect(() => {
+    if (!focusId) return;
+    const t = setTimeout(() => {
+      const el = form.current?.querySelector<HTMLElement>(`[data-variant="${focusId}"]`);
+      el?.scrollIntoView({ block: 'center' }); el?.querySelector('input')?.focus({ preventScroll: true });
+    }, 80);
+    return () => clearTimeout(t);
+  }, [focusId]);
   // nilai stok & modal di formulir selalu per pcs; disimpan dalam satuan dasar
   const sizeNow = String(p.base_unit).trim().toLowerCase() === 'pcs' ? 1 : Number(p.units[0]?.factor || 1);
   const [min, setMin] = useState<number | null>(() => (product ? toPcs(product.min_stock, pcsSize(product)) : null));

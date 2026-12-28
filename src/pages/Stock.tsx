@@ -23,6 +23,7 @@ export default function Stock() {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Produk');
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<Product | 'new' | null>(null);
+  const [focusId, setFocusId] = useState<string>();
   const [buy, setBuy] = useState(false);
   const [pay, setPay] = useState<any>(null);
   const [importing, setImporting] = useState(false);
@@ -37,12 +38,12 @@ export default function Stock() {
       <Tabs items={TABS} value={tab} onChange={setTab} />
       {tab === 'Produk' && <>
         <div className="toolbar"><input className="input grow" placeholder="Cari produk, SKU, kategori…" aria-label="Cari" value={q} onChange={(e) => setQ(e.target.value)} />
-          <button type="button" className="btn primary" disabled={!online} onClick={() => setEdit('new')}><Plus size={18} /> Tambah Produk</button></div>
+          <button type="button" className="btn primary" disabled={!online} onClick={() => { setFocusId(undefined); setEdit('new'); }}><Plus size={18} /> Tambah Produk</button></div>
         <div className="excel-actions">
           <button type="button" className="btn" disabled={!online || !data} onClick={() => setImporting(true)}><Upload size={16} /> Import Excel</button>
           <button type="button" className="btn" disabled={!online} onClick={exportAll}><Download size={16} /> Export Excel</button>
           <button type="button" className="btn" onClick={() => downloadTemplate()}><FileSpreadsheet size={16} /> Template Excel</button></div>
-        <ProductTable q={q} costs={data?.costs} blocked={!online || pending > 0} online={online} onEdit={setEdit} />
+        <ProductTable q={q} costs={data?.costs} blocked={!online || pending > 0} online={online} onEdit={(p, variant) => { setFocusId(variant ? p.id : undefined); setEdit(p); }} />
       </>}
       {tab === 'Pembelian' && <>
         <div className="toolbar"><span /><button type="button" className="btn primary" disabled={!online} onClick={() => setBuy(true)}><Plus size={18} /> Catat Pembelian</button></div>
@@ -54,7 +55,7 @@ export default function Stock() {
       {tab === 'Pergerakan' && <div className="card"><Table loading={!data} head={['Waktu', 'Produk', 'Jenis', 'Jumlah', 'Catatan']}
         rows={(data?.movements ?? []).map((m: any) => ({ key: String(m.id), cells: [fDateTime(m.created_at), m.name, m.type, <b className="mono">{m.qty > 0 ? '+' : ''}{pcs(m.qty, Number(m.size || 1))}{m.skip && <small className="muted"> (unlimited)</small>}</b>, m.note] }))} /></div>}
       {tab === 'Kategori' && <Categories />}
-      {edit && (edit === 'new' || data) && <ProductForm product={edit === 'new' ? null : edit} costs={data?.costs ?? {}} onClose={() => setEdit(null)} />}
+      {edit && (edit === 'new' || data) && <ProductForm product={edit === 'new' ? null : edit} costs={data?.costs ?? {}} focusId={focusId} onClose={() => setEdit(null)} />}
       {importing && data && <ImportModal costs={data.costs} onClose={() => setImporting(false)} />}
       {buy && data && <PurchaseForm suppliers={data.suppliers} onClose={() => setBuy(false)} />}
       {pay && <PayDebt bill={pay} onClose={() => setPay(null)} />}

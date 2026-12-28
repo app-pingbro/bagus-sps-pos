@@ -24,13 +24,14 @@ export function AdjustModal({ product, onClose }: { product: Product; onClose: (
   );
 }
 
-export type Confirm = { op: 'hide' | 'delete'; product: Product };
+export type Confirm = { op: 'hide' | 'delete'; product: Product; whole?: boolean };
 
-export function ConfirmModal({ op, product, onClose }: Confirm & { onClose: () => void }) {
+export function ConfirmModal({ op, product, whole, onClose }: Confirm & { onClose: () => void }) {
   const { pos } = usePos();
   const siblings = product.group_id ? pos.products.filter((x) => x.group_id === product.group_id && !x.archived) : [product];
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(!!whole);
   const targets = all ? siblings : [product];
+  // dari baris produk induk: berlaku untuk seluruh varian, jadi disebutkan jelas
   const left = targets.reduce((s, x) => s + (x.unlimited ? 0 : Math.max(toPcs(x.stock, pcsSize(x)), 0)), 0);
   const del = op === 'delete';
   return (
@@ -42,8 +43,9 @@ export function ConfirmModal({ op, product, onClose }: Confirm & { onClose: () =
         }}>{del ? 'Hapus' : 'Sembunyikan'}</Action></>}>
       <p>{del ? 'Produk tanpa riwayat dihapus permanen dan tidak bisa dikembalikan. Produk yang sudah punya penjualan, pembelian, atau penyesuaian diarsipkan, sehingga riwayatnya tetap aman.'
         : 'Produk tidak tampil di Kasir. Data, stok, dan riwayatnya tetap ada dan bisa ditampilkan lagi kapan saja.'}</p>
+      {whole && siblings.length > 1 && <p><b>Berlaku untuk semua {siblings.length} varian.</b></p>}
       {del && left > 0 && <div className="alert amber">Sisa stok {left.toLocaleString('id-ID')} pcs tidak lagi dihitung setelah dihapus.</div>}
-      {siblings.length > 1 && <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Terapkan ke semua {siblings.length} varian</label>}
+      {!whole && siblings.length > 1 && <label className="check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Terapkan ke semua {siblings.length} varian</label>}
     </Modal>
   );
 }

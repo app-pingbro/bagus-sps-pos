@@ -45,7 +45,8 @@ const TONE: Record<string, string> = { Lunas: 'green', Sebagian: 'cyan', 'Belum 
 const TEXT: Record<string, string> = { pending: 'Menunggu', approved: 'Disetujui', rejected: 'Ditolak', used: 'Dipakai' };
 export const Badge = ({ value, tone }: { value: string; tone?: string }) => <span className={`badge ${tone ?? TONE[value] ?? 'gray'}`}>{TEXT[value] ?? value}</span>;
 
-export function Table({ head, rows, empty = 'Belum ada data.', loading }: { head: string[]; rows: { key: string; cells: ReactNode[]; onClick?: () => void }[]; empty?: string; loading?: boolean }) {
+type Row = { key: string; cells: ReactNode[]; onClick?: () => void; className?: string; sub?: Row[] };
+export function Table({ head, rows, empty = 'Belum ada data.', loading }: { head: string[]; rows: Row[]; empty?: string; loading?: boolean }) {
   const [limit, setLimit] = useState(50);
   if (loading) return <div className="skeleton" style={{ height: 180 }} />;
   if (!rows.length) return <div className="empty">{empty}</div>;
@@ -53,8 +54,8 @@ export function Table({ head, rows, empty = 'Belum ada data.', loading }: { head
     <div className="table-wrap">
       <table>
         <thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{rows.slice(0, limit).map((r) => (
-          <tr key={r.key} className={r.onClick ? 'click' : ''} onClick={r.onClick} tabIndex={r.onClick ? 0 : undefined} onKeyDown={(e) => { if (r.onClick && e.key === 'Enter') r.onClick(); }}>
+        <tbody>{rows.slice(0, limit).flatMap((x) => [x, ...(x.sub ?? [])]).map((r) => (
+          <tr key={r.key} className={`${r.onClick ? 'click' : ''} ${r.className ?? ''}`.trim()} onClick={r.onClick} tabIndex={r.onClick ? 0 : undefined} onKeyDown={(e) => { if (r.onClick && e.key === 'Enter') r.onClick(); }}>
             {r.cells.map((c, i) => <td key={i} data-label={head[i]}>{c}</td>)}
           </tr>))}</tbody>
       </table>

@@ -27,7 +27,7 @@ export function VariantFields({ variants, errors, canAdd, onChange, onRemove }: 
       <h3>Varian</h3>
       {variants.some((v) => v.id) && <p className="muted small">Stok varian yang sudah tersimpan diubah lewat Atur Stok. Modal juga dihitung ulang otomatis saat ada Pembelian.</p>}
       {variants.map((v, i) => (
-        <fieldset className="variant" key={v.key}>
+        <fieldset className="variant" key={v.key} data-variant={v.id}>
           <legend>Varian {i + 1}</legend>
           <div className="variant-grid">
             <Checked label="Nama Varian" required error={errors[`${v.key}.variant`]}><input className="input" placeholder="Putih 1 Kg" autoComplete="off" value={v.variant} onChange={(e) => patch(v.key, { variant: e.target.value })} /></Checked>

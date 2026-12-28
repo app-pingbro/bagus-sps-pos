@@ -305,3 +305,15 @@ html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100
 @media (min-width:761px){.product-table .two-line{min-width:160px}}
 .opening-history .two-line{min-width:0}.opening-history .two-line small{white-space:normal}
 @media (max-width:760px){.opening-history td{overflow-wrap:anywhere}.opening-history td::before{flex:none}}
+/* Manajemen Stok: satu baris per produk, varian bisa dibuka */
+.variant-toggle{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 10px;border:1px solid var(--border);border-radius:999px;background:var(--subtle);color:var(--text);font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
+.parent-row.open .variant-toggle{background:#303943;border-color:#303943;color:#FFD600}
+.product-table tr.variant-row{background:var(--subtle)}.product-table tr.variant-row td:first-child{box-shadow:inset 3px 0 0 var(--primary);padding-left:22px}
+.product-table tr.variant-row b{font-weight:600}.product-table tr.variant-row.found b{background:#FEF3C7;color:#1E252D;border-radius:4px;padding:0 4px}
+@media (max-width:760px){
+  .variant-toggle{min-height:44px;padding:0 14px}
+  .product-table tr.parent-row td:first-child::before{content:'Varian'}.product-table tr.parent-row td:first-child{align-items:center}
+  .product-table tr.variant-row{margin-left:14px;border-left:3px solid var(--primary)}.product-table tr.variant-row td:first-child{box-shadow:none;padding-left:12px}
+  .product-table tr.variant-row td:nth-child(3){display:none}
+}
+@media (min-width:761px){.product-table tr.variant-row td:first-child{white-space:nowrap}}
