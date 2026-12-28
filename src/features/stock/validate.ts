@@ -28,7 +28,7 @@ export function validate(p: any, o: { isNew: boolean; grouped: boolean; variants
       const at = `Varian ${i + 1} — `, name = v.variant.trim().toLowerCase();
       need(`${v.key}.variant`, `${at}Nama Varian`, !name || seen.has(name), name ? 'Nama varian dipakai dua kali' : EMPTY);
       seen.add(name);
-      if (!v.id) need(`${v.key}.cost`, `${at}Modal`, v.cost === null);
+      need(`${v.key}.cost`, `${at}Modal`, v.cost === null);
       need(`${v.key}.price`, `${at}Harga Jual`, !v.price_retail, v.price_retail === 0 ? 'Harus lebih dari 0' : EMPTY);
       if (!v.id && !v.unlimited) need(`${v.key}.stock`, `${at}Stok`, v.stock === null);
     });

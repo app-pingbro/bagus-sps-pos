@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'migrations/0014_wa_invoice.sql', 'migrations/0015_unlimited_single.sql', 'migrations/0016_saldo_awal_import_pelanggan.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'migrations/0014_wa_invoice.sql', 'migrations/0015_unlimited_single.sql', 'migrations/0016_saldo_awal_import_pelanggan.sql', 'migrations/0017_modal_varian.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -468,6 +468,26 @@ await t('impor pelanggan: lewati/perbarui duplikat WhatsApp, baris salah gagal, 
   assert.equal((await read('partners')).customers.find((c) => c.id === old.id).note, 'dari excel');
 });
 
+await t('modal varian tersimpan bisa diubah; tanpa perubahan tidak tertimpa', async () => {
+  await as('owner');
+  const cost = async (id) => Number((await db.query('select avg_cost from app.product_costs where product_id=$1', [id])).rows[0].avg_cost);
+  const g = (await write('product_group', { name: 'Uji Modal', variants: [
+    { sku: 'UM-1', variant: 'A', price_retail: 5000, price_wholesale: 5000, cost: 1000, stock: 2 },
+    { sku: 'UM-2', variant: 'B', price_retail: 6000, price_wholesale: 6000, cost: 2000, stock: 2 }] })).group_id;
+  const [a, b] = (await db.query('select id from app.products where group_id=$1 order by sku', [g])).rows.map((r) => r.id);
+  const save = (va, vb) => write('product_group', { group_id: g, name: 'Uji Modal', variants: [
+    { id: a, sku: 'UM-1', variant: 'A', price_retail: 5000, price_wholesale: 5000, cost: 9, ...va },
+    { id: b, sku: 'UM-2', variant: 'B', price_retail: 6500, price_wholesale: 6500, cost: 9, ...vb }] });
+  await save({}, {});
+  assert.deepEqual([await cost(a), await cost(b)], [1000, 2000]);
+  await save({ set_cost: 1500 }, {});
+  assert.deepEqual([await cost(a), await cost(b)], [1500, 2000]);
+  await save({ set_cost: 0 }, { set_cost: 2500 });
+  assert.deepEqual([await cost(a), await cost(b)], [0, 2500]);
+  await assert.rejects(save({ set_cost: -1 }, {}), /negatif/);
+  assert.equal(await cost(a), 0);
+  assert.equal(Number((await db.query("select count(*) n from app.audit_logs where action='ubah_modal'")).rows[0].n), 3);
+});
 await t('pengaturan struk hanya Owner; tersimpan dan terbaca semua peran', async () => {
   await as('owner');
   const st = (await read('pos')).settings;

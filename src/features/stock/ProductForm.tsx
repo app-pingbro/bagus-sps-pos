@@ -57,7 +57,9 @@ export function ProductForm({ product, costs, onClose }: { product: Product | nu
         sku: v.sku || autoSku(p.name, v.variant, used), price_retail,
         // grosir tidak ada di formulir: ikut harga jual, kecuali sebelumnya memang diatur berbeda
         price_wholesale: old && old.wholesale !== old.retail ? old.wholesale : price_retail,
-        cost: cost ?? 0, stock: v.unlimited ? 0 : stock ?? 0 })) });
+        cost: cost ?? 0, stock: v.unlimited ? 0 : stock ?? 0,
+        // modal varian lama hanya dikirim bila benar-benar diubah, agar rata-rata dari Pembelian tidak tertimpa
+        ...(old && cost !== null && cost !== old.cost ? { set_cost: cost } : {}) })) });
     toast('Produk disimpan'); onClose();
   };
   return (

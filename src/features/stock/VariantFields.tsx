@@ -1,5 +1,4 @@
 import { Plus, Trash2, Infinity as InfinityIcon } from 'lucide-react';
-import { rp } from '../../lib/format';
 import { pcs, pcsSize, toPcs } from '../../lib/stock';
 import type { Product } from '../../lib/types';
 import { Checked, NumberInput } from './fields';
@@ -7,14 +6,17 @@ import { Checked, NumberInput } from './fields';
 export type Variant = {
   key: string; id?: string; variant: string; sku: string; barcode: string; price_retail: number | null; cost: number | null; stock: number | null; unlimited: boolean;
   /** hanya untuk varian tersimpan: tidak ditampilkan, tetapi dijaga agar tidak hilang */
-  old?: { retail: number; wholesale: number; stockText: string };
+  old?: { retail: number; wholesale: number; stockText: string; cost: number };
 };
 export const blank = (): Variant => ({ key: crypto.randomUUID(), variant: '', sku: '', barcode: '', price_retail: null, cost: null, stock: null, unlimited: false });
-export const fromProduct = (p: Product, costs: Record<string, number>): Variant => ({
+export const fromProduct = (p: Product, costs: Record<string, number>): Variant => {
+  const cost = Number(costs[p.id] ?? 0) * pcsSize(p);
+  return {
   key: p.id, id: p.id, variant: p.variant_name ?? '', sku: p.sku, barcode: p.barcode ?? '', unlimited: !!p.unlimited,
-  price_retail: p.units[0]?.price_retail ?? null, cost: Number(costs[p.id] ?? 0) * pcsSize(p), stock: toPcs(p.stock, pcsSize(p)),
-  old: { retail: p.units[0]?.price_retail ?? 0, wholesale: p.units[0]?.price_wholesale ?? 0, stockText: pcs(p.stock, pcsSize(p)) },
-});
+  price_retail: p.units[0]?.price_retail ?? null, cost, stock: toPcs(p.stock, pcsSize(p)),
+  old: { retail: p.units[0]?.price_retail ?? 0, wholesale: p.units[0]?.price_wholesale ?? 0, stockText: pcs(p.stock, pcsSize(p)), cost },
+  };
+};
 
 type Props = { variants: Variant[]; errors: Record<string, string>; canAdd: boolean; onChange: (v: Variant[]) => void; onRemove: (v: Variant) => void };
 
@@ -23,14 +25,13 @@ export function VariantFields({ variants, errors, canAdd, onChange, onRemove }: 
   return (
     <>
       <h3>Varian</h3>
-      {variants.some((v) => v.id) && <p className="muted small">Modal dan stok varian yang sudah tersimpan diubah lewat Pembelian dan Atur Stok.</p>}
+      {variants.some((v) => v.id) && <p className="muted small">Stok varian yang sudah tersimpan diubah lewat Atur Stok. Modal juga dihitung ulang otomatis saat ada Pembelian.</p>}
       {variants.map((v, i) => (
         <fieldset className="variant" key={v.key}>
           <legend>Varian {i + 1}</legend>
           <div className="variant-grid">
             <Checked label="Nama Varian" required error={errors[`${v.key}.variant`]}><input className="input" placeholder="Putih 1 Kg" autoComplete="off" value={v.variant} onChange={(e) => patch(v.key, { variant: e.target.value })} /></Checked>
-            <Checked label="Modal (Rp)" required={!v.id} error={errors[`${v.key}.cost`]}>
-              {v.id ? <input className="input mono" value={rp(v.cost)} disabled /> : <NumberInput money value={v.cost} onChange={(n) => patch(v.key, { cost: n })} />}</Checked>
+            <Checked label="Modal (Rp)" required error={errors[`${v.key}.cost`]}><NumberInput money value={v.cost} onChange={(n) => patch(v.key, { cost: n })} /></Checked>
             <Checked label="Harga Jual (Rp)" required error={errors[`${v.key}.price`]}><NumberInput money value={v.price_retail} onChange={(n) => patch(v.key, { price_retail: n })} /></Checked>
             <Checked label="Stok (PCS)" required={!v.id && !v.unlimited} error={errors[`${v.key}.stock`]}>
               {v.unlimited ? <input className="input" value="Tak terbatas" disabled /> : v.id ? <input className="input mono" value={v.old!.stockText} disabled />
