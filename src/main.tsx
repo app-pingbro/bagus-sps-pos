@@ -10,5 +10,8 @@ import App from './App';
 // iOS Safari mengabaikan user-scalable=no: cubit untuk memperbesar ditahan lewat event gesture
 for (const e of ['gesturestart', 'gesturechange']) document.addEventListener(e, (ev) => ev.preventDefault(), { passive: false });
 
+// Android dengan "paksa aktifkan zoom" (dan sebagian browser HP) mengabaikan viewport & CSS: tahan sentuhan dua jari
+document.addEventListener('touchmove', (ev) => { if (ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
+
 registerSW({ immediate: true });
 createRoot(document.getElementById('root')!).render(<App />);

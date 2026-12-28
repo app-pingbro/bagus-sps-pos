@@ -12,7 +12,7 @@ export function VariantPicker({ variants, type, onPick, onClose }: Props) {
     <Modal title="Pilih Varian" sub={groupName(variants[0])} onClose={onClose}>
       <div className="variant-list">{variants.map((p) => (
         <button type="button" key={p.id} className="variant-option" onClick={() => onPick(p)}>
-          <span className="two-line"><b>{p.variant_name}</b><small className="mono">{p.sku}</small></span>
+          <b>{p.variant_name}</b>
           <span className="two-line right"><b className="mono">{p.units[0] ? rp(priceOf(p.units[0], type)) : '—'}</b>
             {p.unlimited ? <UnlimitedBadge /> : <small className={Number(p.stock) <= 0 ? 'red' : ''}>Stok: {pcs(p.stock, pcsSize(p))}</small>}</span>
         </button>))}

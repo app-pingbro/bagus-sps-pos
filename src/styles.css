@@ -282,7 +282,9 @@ textarea.input{height:auto;padding-top:10px;resize:vertical;font:inherit}
 .modal header .modal-title{margin-right:auto}.modal td .mono{white-space:nowrap}
 .variant-option .two-line{align-items:flex-start}.variant-option .two-line.right{align-items:flex-end}
 /* HP: tanpa cubit / ketuk dua kali untuk memperbesar; geser tetap normal */
-html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body,dialog{touch-action:pan-x pan-y}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{overflow-x:clip;max-width:100%}
 .unlimited-row{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}.unlimited-row small{flex:1 1 200px}
 .badge.unl{display:inline-flex;align-items:center;gap:4px;background:#303943;color:#FFD600;white-space:nowrap}
 /* kartu Kasir tanpa foto: nama produk sebagai tampilan utama */
@@ -316,3 +318,4 @@ html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100
   .product-table tr.variant-row{margin-left:14px;border-left:3px solid var(--primary)}.product-table tr.variant-row td:first-child{box-shadow:none;padding-left:12px}
   .product-table tr.variant-row td:nth-child(3){display:none}
 }
+.variant-option>b{min-width:0;overflow-wrap:anywhere}
