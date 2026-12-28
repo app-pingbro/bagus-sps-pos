@@ -316,4 +316,3 @@ html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100
   .product-table tr.variant-row{margin-left:14px;border-left:3px solid var(--primary)}.product-table tr.variant-row td:first-child{box-shadow:none;padding-left:12px}
   .product-table tr.variant-row td:nth-child(3){display:none}
 }
-@media (min-width:761px){.product-table tr.variant-row td:first-child{white-space:nowrap}}
