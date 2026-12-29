@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Banknote, Receipt, TrendingUp, Wallet, Landmark, QrCode, ArrowDownLeft, ArrowUpRight, Plus, AlertCircle } from 'lucide-react';
 import { usePos } from '../App';
 import { useData } from '../lib/store';
+import { useAutoRefresh } from '../lib/useAutoRefresh';
 import { Badge, LoadError, Tabs } from '../components/ui';
 import { PERIODS, range, rp, qty, fDate, fDateTime, fTime, day, type Period } from '../lib/format';
 
@@ -31,6 +32,7 @@ export default function Dashboard() {
   const [period, setPeriod] = useState<Period>('Hari Ini');
   const [custom, setCustom] = useState({ from: day(), to: day() });
   const { data: d, loading, error, reload } = useData('dashboard', range(period, custom));
+  useAutoRefresh(reload, 60000);
   const mgr = pos.me.role !== 'cashier';
   const acc = (type: string) => d?.accounts?.filter((a: any) => a.type === type).reduce((s: number, a: any) => s + a.balance, 0) ?? 0;
   const delta = d && d.previous ? ((d.revenue - d.previous) / d.previous) * 100 : null;

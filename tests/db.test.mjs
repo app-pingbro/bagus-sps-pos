@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'migrations/0014_wa_invoice.sql', 'migrations/0015_unlimited_single.sql', 'migrations/0016_saldo_awal_import_pelanggan.sql', 'migrations/0017_modal_varian.sql', 'migrations/0018_urutan_varian.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'migrations/0014_wa_invoice.sql', 'migrations/0015_unlimited_single.sql', 'migrations/0016_saldo_awal_import_pelanggan.sql', 'migrations/0017_modal_varian.sql', 'migrations/0018_urutan_varian.sql', 'migrations/0019_rekap_bersama.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -521,6 +521,37 @@ await t('pemulihan urutan: produk tunggal dijadikan varian, dan induk yang sudah
   const ids = (await read('pos')).products.filter((p) => p.group_id === g2);
   await write('product_group', { group_id: g2, name: 'Nama Ganti', variants: ids.map((p) => ({ id: p.id, sku: p.sku, variant: p.variant_name, price_retail: 10, price_wholesale: 10 })) });
   assert.deepEqual(await redo(g2), ['Yy', 'Bb', 'Mm']);
+});
+await t('semua peran membaca transaksi yang sama; aturan batal/retur/pelunasan Kasir tidak berubah', async () => {
+  const month = { from: '2000-01-01', to: '2100-01-01' };
+  const made = {};
+  for (const role of ['owner', 'admin', 'cashier']) {
+    await as(role);
+    pos = await read('pos');
+    const x = sale('WB-WMX-1K', 1, 105000, 105000, { number: `UJI-${role}-1` });
+    await write('sale', x);
+    const id = x.id;
+    made[role] = id;
+  }
+  const seen = {};
+  for (const role of ['owner', 'admin', 'cashier']) {
+    await as(role);
+    const list = await read('sales', month);
+    seen[role] = { ids: list.map((s) => s.id).sort(), summary: (await read('sales_summary', month)).omzet, dash: (await read('dashboard', month)).revenue };
+    for (const id of Object.values(made)) assert.ok(list.some((s) => s.id === id), `${role} tidak melihat transaksi`);
+    const d = await read('sale', { id: made.owner });
+    assert.equal(d.number, list.find((s) => s.id === made.owner).number);
+    assert.equal(d.cashier_id, list.find((s) => s.id === made.owner).cashier_id);
+  }
+  assert.deepEqual(seen.cashier.ids, seen.owner.ids);
+  assert.deepEqual(seen.admin.ids, seen.owner.ids);
+  assert.equal(seen.cashier.summary, seen.owner.summary);
+  assert.equal(seen.cashier.dash, seen.owner.dash);
+  await as('cashier');
+  assert.equal((await read('sales_summary', month)).net_profit, undefined);
+  assert.equal((await read('dashboard', month)).gross, undefined);
+  for (const [action, body] of [['void', { sale_id: made.owner, reason: 'x' }], ['return', { sale_id: made.owner, reason: 'x', lines: [] }], ['settle', { kind: 'piutang', ref_id: made.owner, amount: 1 }]])
+    await assert.rejects(write(action, body), /Bukan transaksi Anda/);
 });
 await t('pengaturan struk hanya Owner; tersimpan dan terbaca semua peran', async () => {
   await as('owner');

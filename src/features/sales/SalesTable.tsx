@@ -2,14 +2,16 @@ import { useEffect, useState } from 'react';
 import { ArrowUpDown, ArrowUp, ArrowDown, User, CalendarDays, Eye, Printer, Wallet, Undo2, Trash2, Banknote, QrCode, Landmark, Split, Clock, CircleCheck, CircleX, CircleDashed, ChevronLeft, ChevronRight } from 'lucide-react';
 import { fDate, fTime, qty, rp } from '../../lib/format';
 import type { DetailMode } from './SaleDetail';
+import { SalesList } from './SalesList';
+import { useMedia } from '../../lib/useMedia';
 
-export type SaleRow = { id: string; number: string; created_at: string; cashier: string; customer: string; method: string; total: number; due: number; returned: number; status: string; items?: { name: string; qty: number }[] };
+export type SaleRow = { id: string; number: string; created_at: string; cashier: string; cashier_id: string; customer: string; method: string; total: number; due: number; returned: number; status: string; items?: { name: string; qty: number }[] };
 
-const METHOD: Record<string, [typeof Banknote, string, string]> = {
+export const METHOD: Record<string, [typeof Banknote, string, string]> = {
   tunai: [Banknote, 'Tunai', 'green'], qris: [QrCode, 'QRIS', 'violet'], transfer: [Landmark, 'Transfer', 'cyan'],
   gabungan: [Split, 'Split', 'pink'], kredit: [Clock, 'Kredit', 'gray'],
 };
-const STATUS: Record<string, [typeof Banknote, string, string]> = {
+export const STATUS: Record<string, [typeof Banknote, string, string]> = {
   Lunas: [CircleCheck, 'Lunas', 'green'], Sebagian: [CircleDashed, 'DP', 'cyan'], 'Belum Dibayar': [Clock, 'Belum Dibayar', 'amber'],
   Diretur: [Undo2, 'Diretur', 'pink'], Dibatalkan: [CircleX, 'Dibatalkan', 'red'],
 };
@@ -22,9 +24,11 @@ const COLUMNS: [string, (s: SaleRow) => string | number][] = [
 ];
 const SIZES = [20, 50, 100];
 
-type Props = { rows: SaleRow[]; loading: boolean; online: boolean; owner: boolean; resetKey: string; onOpen: (id: string, mode: DetailMode) => void };
+export type SaleAction = { label: string; Icon: typeof Eye; tone: string; disabled: boolean; run: () => void };
+type Props = { rows: SaleRow[]; loading: boolean; online: boolean; owner: boolean; meId: string; cashier: boolean; resetKey: string; onOpen: (id: string, mode: DetailMode) => void };
 
-export function SalesTable({ rows, loading, online, owner, resetKey, onOpen }: Props) {
+export function SalesTable({ rows, loading, online, owner, meId, cashier, resetKey, onOpen }: Props) {
+  const compact = useMedia('(max-width:1100px)');
   const [sort, setSort] = useState({ col: 1, dir: -1 });
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(SIZES[0]);
@@ -36,9 +40,21 @@ export function SalesTable({ rows, loading, online, owner, resetKey, onOpen }: P
   const view = sorted.slice((current - 1) * size, current * size);
   const numbers = [...new Set([1, current - 1, current, current + 1, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
 
+  // Kasir boleh melihat & mencetak semua transaksi; pelunasan, retur, dan batal hanya pada transaksinya sendiri (aturan server).
+  const actionsFor = (s: SaleRow): SaleAction[] => {
+    const act = (label: string, Icon: typeof Eye, mode: DetailMode, tone = '', needsNet = false): SaleAction =>
+      ({ label, Icon, tone, disabled: needsNet && !online, run: () => onOpen(s.id, mode) });
+    const mine = !cashier || s.cashier_id === meId;
+    return [act('Detail', Eye, 'view'), act('Cetak Struk', Printer, 'struk'),
+      ...(mine && s.due > 0 ? [act('Terima Pembayaran', Wallet, 'settle', 'blue', true)] : []),
+      ...(mine && s.status !== 'Dibatalkan' ? [act(owner ? 'Retur' : 'Ajukan Retur', Undo2, 'return', 'orange', true)] : []),
+      ...(mine && s.status !== 'Dibatalkan' && s.status !== 'Diretur' ? [act(owner ? 'Batalkan' : 'Ajukan Pembatalan', Trash2, 'void', 'red', true)] : [])];
+  };
+
   if (loading) return <div className="card pad">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="skeleton" />)}</div>;
   return (
     <>
+      {compact && rows.length > 0 ? <SalesList rows={view} actionsFor={actionsFor} onOpen={(id) => onOpen(id, 'view')} /> :
       <div className="card sales-table">
         {!rows.length ? <div className="empty">Belum ada transaksi.</div> :
           <table>
@@ -54,9 +70,6 @@ export function SalesTable({ rows, loading, online, owner, resetKey, onOpen }: P
               const items = s.items ?? [];
               const [MIcon, method, mTone] = METHOD[s.method] ?? [Wallet, s.method, 'gray'];
               const [SIcon, status, sTone] = STATUS[s.status] ?? STATUS['Belum Dibayar'];
-              const act = (label: string, Icon: typeof Eye, mode: DetailMode, tone = '', needsNet = false) =>
-                <button type="button" className={`act ${tone}`} aria-label={`${label} ${s.number}`} title={needsNet && !online ? `${label} membutuhkan internet` : label}
-                  disabled={needsNet && !online} onClick={(e) => { e.stopPropagation(); onOpen(s.id, mode); }}><Icon size={16} /></button>;
               return (
                 <tr key={s.id} className="click" title={s.number} onClick={() => onOpen(s.id, 'view')}>
                   <td data-label="Kasir"><span className="ic"><User size={15} />{s.cashier}</span></td>
@@ -69,16 +82,13 @@ export function SalesTable({ rows, loading, online, owner, resetKey, onOpen }: P
                   <td data-label="Total" className="c-total"><b>{rp(s.total)}</b></td>
                   <td data-label="Status"><span className={`tag-badge ${sTone}`}><SIcon size={14} />{status}</span></td>
                   <td data-label="Aksi" className="c-aksi"><span className="acts">
-                    {act('Detail', Eye, 'view')}
-                    {act('Cetak Struk', Printer, 'struk')}
-                    {s.due > 0 && act('Terima Pembayaran', Wallet, 'settle', 'blue', true)}
-                    {s.status !== 'Dibatalkan' && act(owner ? 'Retur' : 'Ajukan Retur', Undo2, 'return', 'orange', true)}
-                    {s.status !== 'Dibatalkan' && s.status !== 'Diretur' && act(owner ? 'Batalkan' : 'Ajukan Pembatalan', Trash2, 'void', 'red', true)}
+                    {actionsFor(s).map((a) => <button type="button" key={a.label} className={`act ${a.tone}`} aria-label={`${a.label} ${s.number}`} title={a.disabled ? `${a.label} membutuhkan internet` : a.label}
+                      disabled={a.disabled} onClick={(e) => { e.stopPropagation(); a.run(); }}><a.Icon size={16} /></button>)}
                   </span></td>
                 </tr>);
             })}</tbody>
           </table>}
-      </div>
+      </div>}
       <div className="pager">
         <span className="muted">Menampilkan {view.length} dari {rows.length.toLocaleString('id-ID')} data</span>
         <nav aria-label="Halaman">
