@@ -59,6 +59,8 @@ begin
     end if;
     payload := payload || jsonb_build_object('unlimited', coalesce((v->>'unlimited')::boolean,
       (select (to_jsonb(x)->>'unlimited')::boolean from app.products x where x.id=nullif(v->>'id','')::uuid), false));
+    -- to_jsonb(pr) tidak membawa kunci ini; hanya dikirim bila stok varian lama diubah
+    payload := payload || jsonb_build_object('stock_set',v->'stock_set','stock_seen',v->'stock_seen');
     pid := (app.w_product(payload)->>'id')::uuid;
     -- modal varian lama diubah manual: hanya bila dikirim 'set_cost' (per pcs), disimpan per satuan dasar
     if nullif(v->>'id','') is not null and nullif(v->>'set_cost','') is not null then

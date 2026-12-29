@@ -18,6 +18,8 @@ export function validate(p: any, o: { isNew: boolean; grouped: boolean; variants
       need('cost', 'Harga modal per PCS', p.cost === null);
       if (!p.unlimited) need('opening_stock', 'Stok awal', p.opening_stock === null);
     }
+    const own = o.variants[0];
+    if (!o.isNew && !p.unlimited && own?.old?.raw !== undefined) need('stock', 'Stok', own.stock === null);
     p.units.forEach((u: any, i: number) => {
       const at = p.units.length > 1 ? ` per ${u.name}` : '';
       need(`u${i}.price`, `Harga Jual${at}`, !u.price_retail, u.price_retail === 0 ? 'Harus lebih dari 0' : EMPTY);
@@ -30,7 +32,7 @@ export function validate(p: any, o: { isNew: boolean; grouped: boolean; variants
       seen.add(name);
       need(`${v.key}.cost`, `${at}Modal`, v.cost === null);
       need(`${v.key}.price`, `${at}Harga Jual`, !v.price_retail, v.price_retail === 0 ? 'Harus lebih dari 0' : EMPTY);
-      if (!v.id && !v.unlimited) need(`${v.key}.stock`, `${at}Stok`, v.stock === null);
+      if (!v.unlimited && (!v.id || v.old?.raw !== undefined)) need(`${v.key}.stock`, `${at}Stok`, v.stock === null);
     });
   }
   return out;

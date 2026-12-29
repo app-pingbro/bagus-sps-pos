@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'migrations/0014_wa_invoice.sql', 'migrations/0015_unlimited_single.sql', 'migrations/0016_saldo_awal_import_pelanggan.sql', 'migrations/0017_modal_varian.sql', 'migrations/0018_urutan_varian.sql', 'migrations/0019_rekap_bersama.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'migrations/0014_wa_invoice.sql', 'migrations/0015_unlimited_single.sql', 'migrations/0016_saldo_awal_import_pelanggan.sql', 'migrations/0017_modal_varian.sql', 'migrations/0018_urutan_varian.sql', 'migrations/0019_rekap_bersama.sql', 'migrations/0020_stok_ubah_produk.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -553,6 +553,45 @@ await t('semua peran membaca transaksi yang sama; aturan batal/retur/pelunasan K
   for (const [action, body] of [['void', { sale_id: made.owner, reason: 'x' }], ['return', { sale_id: made.owner, reason: 'x', lines: [] }], ['settle', { kind: 'piutang', ref_id: made.owner, amount: 1 }]])
     await assert.rejects(write(action, body), /Bukan transaksi Anda/);
 });
+await t('ubah produk: stok biasa & tiap varian tercatat penyesuaian; unlimited tidak dikurangi; data basi ditolak', async () => {
+  await as('owner');
+  const find = async (id) => (await read('pos')).products.find((p) => p.id === id);
+  const moves = async (id) => (await db.query("select qty::float8 q, type, note from app.stock_movements where product_id=$1 and type='penyesuaian' order by id", [id])).rows;
+  const row = (variant, extra) => ({ variant, sku: `STK-${variant}`, price_retail: 1000, price_wholesale: 1000, cost: 500, unlimited: false, ...extra });
+  for (const n of [1, 3]) {
+    const names = Array.from({ length: n }, (_, i) => `V${n}${i}`);
+    const g = await write('product_group', { name: `Uji Stok ${n}`, variants: names.map((x) => row(x, { stock: 5 })), remove: [] });
+    const items = (await read('pos')).products.filter((p) => p.group_id === g.group_id);
+    const save = (patch) => write('product_group', { group_id: g.group_id, name: `Uji Stok ${n}`, remove: [], variants: items.map((p, i) => row(p.variant_name, { id: p.id, ...patch(p, i) })) });
+    await save((p, i) => ({ stock_set: 10 + i, stock_seen: 5 }));
+    for (const [i, p] of items.entries()) {
+      assert.equal(Number((await find(p.id)).stock), 10 + i);
+      assert.deepEqual(await moves(p.id), [{ q: 5 + i, type: 'penyesuaian', note: 'Ubah Produk' }]);
+    }
+    // tanpa stock_set = stok tidak disentuh; data basi membatalkan seluruh simpanan
+    await save(() => ({}));
+    assert.equal((await moves(items[0].id)).length, 1);
+    await assert.rejects(save(() => ({ stock_set: 99, stock_seen: 5 })), /sudah berubah/);
+    assert.equal(Number((await find(items[0].id)).stock), 10);
+    await assert.rejects(save((p, i) => ({ stock_set: -1, stock_seen: 10 + i })), /negatif/);
+  }
+  // produk tanpa varian
+  const made = await write('product', { sku: 'STK-SATU', name: 'Uji Satu', base_unit: 'pcs', cost: 500, opening_stock: 4, units: [{ name: 'pcs', factor: 1, price_retail: 1000, price_wholesale: 1000 }] });
+  const edit = async (extra) => { const p = await find(made.id); return write('product', { ...p, ...extra }); };
+  await edit({ stock_set: 1, stock_seen: 4 });
+  assert.equal(Number((await find(made.id)).stock), 1);
+  assert.equal((await moves(made.id))[0].q, -3);
+  await as('cashier');
+  await assert.rejects(write('product', { ...(await find(made.id)), stock_set: 50, stock_seen: 1 }), /AKSES|berhak/);
+  await as('admin'); await edit({ stock_set: 7, stock_seen: 1 });
+  // unlimited: angka stok tidak diubah formulir maupun penjualan
+  await edit({ unlimited: true, stock_set: 100, stock_seen: 7 });
+  assert.equal(Number((await find(made.id)).stock), 7);
+  pos = await read('pos');
+  await write('sale', sale('STK-SATU', 2, 1000, 2000));
+  assert.equal(Number((await find(made.id)).stock), 7);
+});
+
 await t('pengaturan struk hanya Owner; tersimpan dan terbaca semua peran', async () => {
   await as('owner');
   const st = (await read('pos')).settings;

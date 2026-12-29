@@ -13,7 +13,7 @@ Mode demo memakai SQL yang sama dengan produksi. Jangan dipakai untuk transaksi 
 ### 1. Supabase
 1. Buat proyek baru (region Singapore). Untuk operasional, PRD menyarankan paket Pro.
 2. Authentication → Sign In / Providers: **matikan** "Allow new users to sign up".
-3. SQL Editor: jalankan berurutan `supabase/migrations/0001` sampai `0019`. Berkas `demo_*.sql` **jangan** dijalankan.
+3. SQL Editor: jalankan berurutan `supabase/migrations/0001` sampai `0020`. Berkas `demo_*.sql` **jangan** dijalankan.
 4. Authentication → Users → Add user (centang Auto Confirm) untuk email Owner.
 5. Ganti email di `supabase/bootstrap_owner.sql`, lalu jalankan di SQL Editor.
 6. Edge Functions: deploy `manage-users` (`npx supabase functions deploy manage-users --project-ref <ref>`).
@@ -81,3 +81,11 @@ Jalankan `supabase/migrations/0019_rekap_bersama.sql` di SQL Editor (aman diulan
 - Kasir boleh melihat dan mencetak semua transaksi; pelunasan, retur, batal, dan kirim invoice hanya untuk transaksinya sendiri.
 - Foto bukti transfer milik akun lain hanya bisa dibuka Owner/Admin.
 - Transaksi offline baru terlihat oleh akun lain setelah perangkat pembuatnya mengirimkannya.
+
+## Stok di Ubah Produk (0020)
+
+Jalankan `supabase/migrations/0020_stok_ubah_produk.sql` di SQL Editor (aman diulang; butuh `0018`).
+
+- Owner/Admin bisa mengubah stok produk biasa dan tiap varian dari formulir Ubah Produk.
+- Tiap perubahan tercatat sebagai pergerakan `penyesuaian` (catatan "Ubah Produk") dan di log audit.
+- Bila stok berubah saat formulir terbuka, simpan ditolak agar penjualan terbaru tidak tertimpa.

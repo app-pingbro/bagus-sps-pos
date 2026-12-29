@@ -8,7 +8,7 @@ import { Action, Field, FilePick, Modal, toast } from '../../components/ui';
 import { qty, rp } from '../../lib/format';
 import { fromPcs, groupName, pcs, pcsSize, toPcs } from '../../lib/stock';
 import type { Product } from '../../lib/types';
-import { VariantFields, blank, fromProduct, type Variant } from './VariantFields';
+import { VariantFields, blank, fromProduct, stockChange, withStock, type Variant } from './VariantFields';
 import { Checked, NumberInput } from './fields';
 import { autoSku, validate } from './validate';
 
@@ -22,6 +22,20 @@ export function ProductForm({ product, costs, focusId, onClose }: { product: Pro
   const [tried, setTried] = useState(false);
   const form = useRef<HTMLDivElement>(null);
   const [p, set] = useState<any>(() => product ? { ...product, name: product.group_id ? groupName(product) : product.name, category_id: product.category_id ?? '' } : { sku: '', barcode: '', name: '', category_id: '', description: '', base_unit: 'pcs', image_path: null, active: true, cost: null, opening_stock: null, units: [{ name: '', factor: 1, price_retail: null, price_wholesale: null }] });
+  // stok di formulir selalu diambil langsung dari server, bukan dari data tersimpan di perangkat
+  const [latest, setLatest] = useState<Record<string, Product>>({});
+  const [stockError, setStockError] = useState('');
+  const loadStock = () => {
+    setStockError('');
+    backend().then((b) => b.read('pos')).then((d: any) => {
+      const map: Record<string, Product> = Object.fromEntries(d.products.map((x: Product) => [x.id, x]));
+      setLatest(map); setVariants((l) => l.map((v) => (v.id ? withStock(v, map[v.id]) : v)));
+    }).catch(() => setStockError('Stok terbaru gagal dimuat.'));
+  };
+  useEffect(() => { if (product) loadStock(); }, []);
+  // produk tanpa varian memakai baris pertama, sehingga angkanya ikut bila diubah menjadi bervarian
+  const own = product && !product.group_id ? variants.find((v) => v.id === product.id) : undefined;
+  const setOwnStock = (stock: number | null) => setVariants((l) => l.map((v) => (v.id === product!.id ? { ...v, stock } : v)));
   // dibuka dari baris varian: langsung ke varian itu
   useEffect(() => {
     if (!focusId) return;
@@ -39,6 +53,7 @@ export function ProductForm({ product, costs, focusId, onClose }: { product: Pro
     units: p.units.map((u: any) => ({ ...u, name: u.name || String(p.base_unit).trim(), price_wholesale: u.price_wholesale || u.price_retail })),
     unlimited: !!p.unlimited,
     min_stock: p.unlimited ? product?.min_stock ?? 0 : product && sizeNow === pcsSize(product) && min === toPcs(product.min_stock, sizeNow) ? product.min_stock : fromPcs(min ?? 0, sizeNow),
+    ...(product ? stockChange(own, latest[product.id], !!p.unlimited) : {}),
     ...(product ? {} : { opening_stock: p.unlimited ? 0 : fromPcs(p.opening_stock, sizeNow), cost: p.cost / sizeNow }) });
   const unit = (i: number, v: object) => set({ ...p, units: p.units.map((u: any, j: number) => (j === i ? { ...u, ...v } : u)) });
   const text = (k: string, label: string, required = false) => <Checked label={label} required={required} error={errors[k]}><input className="input" autoComplete="off" value={p[k] ?? ''} onChange={(e) => set({ ...p, [k]: e.target.value })} /></Checked>;
@@ -62,18 +77,21 @@ export function ProductForm({ product, costs, focusId, onClose }: { product: Pro
     if (removed.length && !window.confirm(`Hapus ${removed.length} varian? Varian yang sudah punya riwayat akan diarsipkan.`)) return;
     const used = new Set([...pos.products.map((x) => x.sku), ...variants.map((v) => v.sku)].filter(Boolean).map((x) => x.toLowerCase()));
     await write('product_group', { group_id: product?.group_id ?? undefined, single: !hasVariants, name: p.name, category_id: p.category_id, description: p.description, image_path: p.image_path, remove: removed,
-      variants: variants.map(({ key: _k, old, cost, stock, price_retail, ...v }) => ({ ...v,
+      variants: variants.map((row) => { const { key: _k, old, cost, stock, price_retail, ...v } = row; return { ...v,
+        ...(v.id ? stockChange(row, latest[v.id], v.unlimited) : {}),
         sku: v.sku || autoSku(p.name, v.variant, used), price_retail,
         // grosir tidak ada di formulir: ikut harga jual, kecuali sebelumnya memang diatur berbeda
         price_wholesale: old && old.wholesale !== old.retail ? old.wholesale : price_retail,
         cost: cost ?? 0, stock: v.unlimited ? 0 : stock ?? 0,
         // modal varian lama hanya dikirim bila benar-benar diubah, agar rata-rata dari Pembelian tidak tertimpa
-        ...(old && cost !== null && cost !== old.cost ? { set_cost: cost } : {}) })) });
+        ...(old && cost !== null && cost !== old.cost ? { set_cost: cost } : {}) }; }) });
     toast('Produk disimpan'); onClose();
   };
+  // stok berubah di server saat formulir terbuka: tampilkan angka baru agar bisa disimpan ulang
+  const submit = () => save().catch((e) => { if (product && /sudah berubah/.test(e.message)) loadStock(); throw e; });
   return (
     <Modal wide title={product ? 'Ubah Produk' : 'Produk Baru'} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>Batal</button>
-      <Action run={save}>Simpan Produk</Action></>}>
+      <Action run={submit}>Simpan Produk</Action></>}>
       <div ref={form} className="product-form">
       {problems.length > 0 && <div className="alert red form-problems" role="alert"><AlertTriangle size={16} /><div><b>{problems.length} kolom belum lengkap atau salah:</b>
         <ul>{problems.slice(0, 5).map((x) => <li key={x.key}>{x.where}: {x.message.toLowerCase()}</li>)}{problems.length > 5 && <li>dan {problems.length - 5} lainnya</li>}</ul></div></div>}
@@ -85,11 +103,14 @@ export function ProductForm({ product, costs, focusId, onClose }: { product: Pro
         {!p.unlimited && <Checked label="Stok minimum (pcs)" hint={sizeNow === 1 ? undefined : `1 pcs = ${qty(sizeNow)} ${p.base_unit} `}><NumberInput value={min} onChange={setMin} /></Checked>}
         {!product && <><Checked label="Harga modal per PCS" required error={errors.cost}><NumberInput money value={p.cost} onChange={(v) => set({ ...p, cost: v })} /></Checked>
           {!p.unlimited && <Checked label="Stok awal (pcs)" required error={errors.opening_stock}><NumberInput value={p.opening_stock} onChange={(v) => set({ ...p, opening_stock: v })} /></Checked>}</>}
+        {product && !p.unlimited && <Checked label="Stok (pcs)" required error={errors.stock} hint={sizeNow === 1 ? undefined : `1 pcs = ${qty(sizeNow)} ${p.base_unit} `}>
+          {own?.old?.raw === undefined ? <input className="input" value={stockError ? '—' : 'Memuat…'} disabled /> : <NumberInput value={own.stock} onChange={setOwnStock} />}</Checked>}
         </>}
       </div>
+      {stockError && <div className="alert amber">{stockError} <button type="button" className="btn" onClick={loadStock}>Coba lagi</button></div>}
       {!grouped && <div className="unlimited-row">
         <button type="button" className={`btn unlimited ${p.unlimited ? 'on' : ''}`} aria-pressed={!!p.unlimited} onClick={() => set({ ...p, unlimited: !p.unlimited })}><InfinityIcon size={16} /> Stok Unlimited: {p.unlimited ? 'Aktif' : 'Nonaktif'}</button>
-        <small className="muted">{p.unlimited ? 'Penjualan tidak mengurangi stok. Stok awal dan stok minimum tidak perlu diisi.' : 'Aktifkan untuk jasa atau produk yang stoknya tidak perlu dihitung.'}</small>
+        <small className="muted">{p.unlimited ? 'Penjualan tidak mengurangi stok. Stok awal dan stok minimum tidak perlu diisi.' : product ? 'Perubahan stok dicatat sebagai penyesuaian stok.' : 'Aktifkan untuk jasa atau produk yang stoknya tidak perlu dihitung.'}</small>
       </div>}
       {product && !hasVariants && !product.group_id && <p className="muted small">Harga modal rata-rata saat ini: {rp(Number(cost ?? 0) * sizeNow)} per pcs. Berubah otomatis lewat pembelian.</p>}
       {text('description', 'Deskripsi')}
