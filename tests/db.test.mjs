@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto';
 
 const db = new PGlite();
 const sql = (f) => readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8');
-for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'migrations/0014_wa_invoice.sql', 'migrations/0015_unlimited_single.sql', 'migrations/0016_saldo_awal_import_pelanggan.sql', 'migrations/0017_modal_varian.sql', 'demo_seed.sql']) await db.exec(sql(f));
+for (const f of ['demo_auth.sql', 'migrations/0001_schema.sql', 'migrations/0002_write.sql', 'migrations/0003_read.sql', 'migrations/0005_users.sql', 'migrations/0006_sales_summary.sql', 'migrations/0007_stock.sql', 'migrations/0008_variants.sql', 'migrations/0009_unlimited.sql', 'migrations/0010_receipt_partners.sql', 'migrations/0011_indexes.sql', 'migrations/0012_categories.sql', 'migrations/0013_credit_approval.sql', 'migrations/0014_wa_invoice.sql', 'migrations/0015_unlimited_single.sql', 'migrations/0016_saldo_awal_import_pelanggan.sql', 'migrations/0017_modal_varian.sql', 'migrations/0018_urutan_varian.sql', 'demo_seed.sql']) await db.exec(sql(f));
 
 const U = { owner: '00000000-0000-0000-0000-000000000001', admin: '00000000-0000-0000-0000-000000000002', cashier: '00000000-0000-0000-0000-000000000003' };
 const as = (r) => db.query("select set_config('app.uid',$1,false)", [U[r] ?? r]);
@@ -487,6 +487,40 @@ await t('modal varian tersimpan bisa diubah; tanpa perubahan tidak tertimpa', as
   await assert.rejects(save({ set_cost: -1 }, {}), /negatif/);
   assert.equal(await cost(a), 0);
   assert.equal(Number((await db.query("select count(*) n from app.audit_logs where action='ubah_modal'")).rows[0].n), 3);
+});
+await t('urutan varian mengikuti input, bisa diubah, dan varian lama dipulihkan dari log', async () => {
+  await as('owner');
+  const names = async (g) => (await read('pos')).products.filter((p) => p.group_id === g).map((p) => p.variant_name);
+  const v = (n, i) => ({ sku: 'UR-' + n, variant: n, price_retail: 1000 + i, price_wholesale: 1000 + i, cost: 1, stock: i });
+  const g = (await write('product_group', { name: 'Uji Urutan', variants: ['Zeta', 'Alfa', 'Mika'].map(v) })).group_id;
+  assert.deepEqual(await names(g), ['Zeta', 'Alfa', 'Mika']);
+  const id = Object.fromEntries((await read('pos')).products.filter((p) => p.group_id === g).map((p) => [p.variant_name, p.id]));
+  const keep = (n) => ({ id: id[n], sku: 'UR-' + n, variant: n, price_retail: 2000, price_wholesale: 2000 });
+  await write('product_group', { group_id: g, name: 'Uji Urutan', variants: [keep('Mika'), keep('Zeta'), keep('Alfa'), v('Beta', 4)] });
+  assert.deepEqual(await names(g), ['Mika', 'Zeta', 'Alfa', 'Beta']);
+  // data sebelum kolom urutan ada: kosongkan, lalu jalankan ulang migrasi
+  await db.query('update app.products set sort_order=null where group_id=$1', [g]);
+  await db.exec(readFileSync('supabase/migrations/0018_urutan_varian.sql', 'utf8'));
+  await as('owner');
+  assert.deepEqual(await names(g), ['Zeta', 'Alfa', 'Mika', 'Beta']);
+});
+await t('pemulihan urutan: produk tunggal dijadikan varian, dan induk yang sudah ganti nama', async () => {
+  await as('owner');
+  const redo = async (g) => {
+    await db.query('update app.products set sort_order=null where group_id=$1', [g]);
+    await db.exec(readFileSync('supabase/migrations/0018_urutan_varian.sql', 'utf8'));
+    await as('owner');
+    return (await read('pos')).products.filter((p) => p.group_id === g).map((p) => p.variant_name);
+  };
+  const solo = (await write('product', { sku: 'SOLO-1', name: 'Lem Solo', base_unit: 'pcs', cost: 1, opening_stock: 1, units: [{ name: 'pcs', factor: 1, price_retail: 10, price_wholesale: 10 }] })).id;
+  const g1 = (await write('product_group', { name: 'Lem Solo', variants: [{ id: solo, sku: 'SOLO-1', variant: 'Zz Kecil', price_retail: 10, price_wholesale: 10 },
+    { sku: 'SOLO-2', variant: 'Aa Besar', price_retail: 20, price_wholesale: 20, cost: 1, stock: 1 }] })).group_id;
+  assert.deepEqual(await redo(g1), ['Zz Kecil', 'Aa Besar']);
+  const rows = ['Yy', 'Bb', 'Mm'].map((n) => ({ sku: 'RN-' + n, variant: n, price_retail: 10, price_wholesale: 10, cost: 1, stock: 2 }));
+  const g2 = (await write('product_group', { name: 'Nama Lama', variants: rows })).group_id;
+  const ids = (await read('pos')).products.filter((p) => p.group_id === g2);
+  await write('product_group', { group_id: g2, name: 'Nama Ganti', variants: ids.map((p) => ({ id: p.id, sku: p.sku, variant: p.variant_name, price_retail: 10, price_wholesale: 10 })) });
+  assert.deepEqual(await redo(g2), ['Yy', 'Bb', 'Mm']);
 });
 await t('pengaturan struk hanya Owner; tersimpan dan terbaca semua peran', async () => {
   await as('owner');

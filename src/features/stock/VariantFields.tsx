@@ -1,4 +1,4 @@
-import { Plus, Trash2, Infinity as InfinityIcon } from 'lucide-react';
+import { Plus, Trash2, ArrowUp, ArrowDown, Infinity as InfinityIcon } from 'lucide-react';
 import { pcs, pcsSize, toPcs } from '../../lib/stock';
 import type { Product } from '../../lib/types';
 import { Checked, NumberInput } from './fields';
@@ -22,6 +22,8 @@ type Props = { variants: Variant[]; errors: Record<string, string>; canAdd: bool
 
 export function VariantFields({ variants, errors, canAdd, onChange, onRemove }: Props) {
   const patch = (key: string, v: Partial<Variant>) => onChange(variants.map((x) => (x.key === key ? { ...x, ...v } : x)));
+  // urutan di formulir = urutan di Manajemen Stok dan Kasir
+  const move = (i: number, step: -1 | 1) => { const next = [...variants]; [next[i], next[i + step]] = [next[i + step], next[i]]; onChange(next); };
   return (
     <>
       <h3>Varian</h3>
@@ -39,6 +41,10 @@ export function VariantFields({ variants, errors, canAdd, onChange, onRemove }: 
           </div>
           <div className="variant-foot">
             <button type="button" className={`btn unlimited ${v.unlimited ? 'on' : ''}`} aria-pressed={v.unlimited} onClick={() => patch(v.key, { unlimited: !v.unlimited })}><InfinityIcon size={16} /> Stok Unlimited: {v.unlimited ? 'Aktif' : 'Nonaktif'}</button>
+            {variants.length > 1 && <span className="variant-move">
+              <button type="button" className="btn" aria-label={`Naikkan varian ${i + 1}`} title="Naikkan urutan" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={16} /></button>
+              <button type="button" className="btn" aria-label={`Turunkan varian ${i + 1}`} title="Turunkan urutan" disabled={i === variants.length - 1} onClick={() => move(i, 1)}><ArrowDown size={16} /></button>
+            </span>}
             <button type="button" className="btn ghost red" aria-label={`Hapus varian ${i + 1}`} disabled={variants.length === 1} onClick={() => onRemove(v)}><Trash2 size={16} /> Hapus</button>
           </div>
         </fieldset>))}

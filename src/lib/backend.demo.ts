@@ -17,6 +17,7 @@ import s14 from '../../supabase/migrations/0014_wa_invoice.sql?raw';
 import s15 from '../../supabase/migrations/0015_unlimited_single.sql?raw';
 import s16 from '../../supabase/migrations/0016_saldo_awal_import_pelanggan.sql?raw';
 import s17 from '../../supabase/migrations/0017_modal_varian.sql?raw';
+import s18 from '../../supabase/migrations/0018_urutan_varian.sql?raw';
 import seed from '../../supabase/demo_seed.sql?raw';
 
 export async function create(): Promise<Backend> {
@@ -24,10 +25,10 @@ export async function create(): Promise<Backend> {
   const ready = await db.query<{ ok: boolean }>("select to_regclass('public.demo_ready') is not null ok");
   if (!ready.rows[0].ok) {
     await db.exec('drop schema if exists app cascade; drop schema if exists auth cascade;');
-    await db.exec([auth, s1, s2, s3, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, seed, 'create table public.demo_ready(x int);'].join('\n;\n'));
+    await db.exec([auth, s1, s2, s3, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, seed, 'create table public.demo_ready(x int);'].join('\n;\n'));
   }
   // fungsi dipasang ulang agar demo lama mendapat fungsi baru tanpa kehilangan data
-  else await db.exec([s8, s9, s10, s2, s3, s6, s7, s11, s12, s13, s14, s15, s16, s17].join('\n;\n'));
+  else await db.exec([s8, s9, s10, s2, s3, s6, s7, s11, s12, s13, s14, s15, s16, s17, s18].join('\n;\n'));
   // satu koneksi: set identitas + panggilan harus berurutan
   let chain: Promise<unknown> = Promise.resolve();
   const call = (sql: string, params: unknown[]) => {

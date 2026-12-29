@@ -13,7 +13,7 @@ Mode demo memakai SQL yang sama dengan produksi. Jangan dipakai untuk transaksi 
 ### 1. Supabase
 1. Buat proyek baru (region Singapore). Untuk operasional, PRD menyarankan paket Pro.
 2. Authentication → Sign In / Providers: **matikan** "Allow new users to sign up".
-3. SQL Editor: jalankan berurutan `supabase/migrations/0001` sampai `0017`. Berkas `demo_*.sql` **jangan** dijalankan.
+3. SQL Editor: jalankan berurutan `supabase/migrations/0001` sampai `0018`. Berkas `demo_*.sql` **jangan** dijalankan.
 4. Authentication → Users → Add user (centang Auto Confirm) untuk email Owner.
 5. Ganti email di `supabase/bootstrap_owner.sql`, lalu jalankan di SQL Editor.
 6. Edge Functions: deploy `manage-users` (`npx supabase functions deploy manage-users --project-ref <ref>`).
@@ -68,3 +68,7 @@ Jalankan `supabase/migrations/0016_saldo_awal_import_pelanggan.sql` di SQL Edito
 ## Modal varian bisa diubah
 
 Jalankan `supabase/migrations/0017_modal_varian.sql` di SQL Editor (aman diulang; butuh `0015`).
+
+## Urutan varian
+
+Jalankan `supabase/migrations/0018_urutan_varian.sql` di SQL Editor (aman diulang; sudah mencakup `0017`).
